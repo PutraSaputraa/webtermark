@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Tambahkan watermark teks atau logo ke banyak PDF sekaligus dan unduh hasilnya sebagai ZIP.">
+    <meta name="theme-color" content="#f7f8fc">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Webtermark | Watermark PDF Massal</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="./" aria-label="Beranda Webtermark">
+          <img src="./favicon.svg" width="34" height="34" alt="">
+          <span>Webtermark</span>
+        </a>
+        <div class="privacy-note">
+          <svg class="icon" aria-hidden="true"><use href="./icons.svg#lock"></use></svg>
+          File diproses di browser
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="intro" aria-labelledby="page-title">
+        <h1 id="page-title">Watermark PDF <span>Massal</span></h1>
+        <p>Tambahkan watermark teks atau logo ke banyak PDF sekaligus.<br class="intro-break"> Atur sekali, lalu unduh semua hasil.</p>
+      </section>
+
+      <noscript><p class="notice">Aktifkan JavaScript untuk membuka editor watermark.</p></noscript>
+
+      <div class="workspace">
+        <div class="controls-column">
+          <section class="panel" aria-labelledby="files-title">
+            <div class="panel-heading">
+              <div class="heading-label">
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#files"></use></svg></span>
+                <h2 id="files-title">Dokumen PDF</h2>
+              </div>
+              <span class="file-count" id="file-count">0 file</span>
+            </div>
+            <div class="file-content">
+              <input type="file" id="pdf-input" accept=".pdf,application/pdf" multiple hidden>
+              <div class="dropzone" id="dropzone">
+                <div id="dropzone-empty" class="dropzone-empty">
+                  <span class="dropzone-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#upload"></use></svg></span>
+                  <p class="dropzone-title">Seret PDF ke sini</p>
+                  <p class="dropzone-hint">Pilih satu atau beberapa file dari perangkat.</p>
+                  <button class="button primary choose-button" id="choose-files" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg> Pilih PDF
+                  </button>
+                </div>
+                <div id="dropzone-filled" hidden>
+                  <ul class="file-list" id="file-list" aria-label="Daftar PDF"></ul>
+                  <button class="button add-button" id="add-files" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg> Tambah PDF
+                  </button>
+                </div>
+              </div>
+              <p class="inline-message" id="file-message" role="status" hidden></p>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="settings-title">
+            <div class="panel-heading">
+              <div class="heading-label">
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#sliders"></use></svg></span>
+                <h2 id="settings-title" tabindex="-1">Pengaturan watermark</h2>
+              </div>
+              <a class="mobile-jump" href="#preview-title">Lihat pratinjau</a>
+            </div>
+            <fieldset class="settings" id="settings-fields" aria-label="Pengaturan watermark">
+              <div class="mark-kind" role="group" aria-label="Jenis watermark">
+                <button type="button" class="kind-button" id="use-text" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#text"></use></svg> Teks
+                </button>
+                <button type="button" class="kind-button" id="use-image" aria-pressed="false">
+                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#image"></use></svg> Logo / gambar
+                </button>
+              </div>
+
+              <div id="text-fields" class="settings-group">
+                <div class="text-and-color">
+                  <div class="field">
+                    <label for="mark-text">Teks watermark</label>
+                    <input id="mark-text" type="text" maxlength="150" value="DRAF" placeholder="Contoh RAHASIA" autocomplete="off">
+                  </div>
+                  <div class="field color-field">
+                    <label for="mark-color">Warna</label>
+                    <input id="mark-color" type="color" value="#5841cb">
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="mark-font">Font</label>
+                  <select id="mark-font">
+                    <option value="sans-bold">Arial Tebal</option>
+                    <option value="sans">Arial</option>
+                    <option value="serif">Georgia</option>
+                    <option value="times">Times New Roman</option>
+                    <option value="mono">Courier New</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="image-fields" class="settings-group" hidden>
+                <div class="field">
+                  <label for="logo-input">Pilih gambar PNG atau JPG</label>
+                  <input id="logo-input" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg">
+                  <p class="inline-message" id="logo-message" role="status" hidden></p>
+                </div>
+                <div class="text-and-color" id="logo-colors" hidden>
+                  <div class="field">
+                    <label for="logo-color-mode">Warna logo</label>
+                    <select id="logo-color-mode">
+                      <option value="original">Warna asli</option>
+                      <option value="tint">Satu warna</option>
+                    </select>
+                  </div>
+                  <div class="field color-field" id="logo-tint-field" hidden>
+                    <label for="logo-tint">Warna</label>
+                    <input id="logo-tint" type="color" value="#5841cb">
+                  </div>
+                </div>
+              </div>
+
+              <div class="slider-grid">
+                <div class="field slider-field">
+                  <div class="slider-label"><label for="mark-size">Ukuran</label><output for="mark-size" id="size-value">55%</output></div>
+                  <input type="range" id="mark-size" min="5" max="100" value="55" title="Persentase dari sisi terpendek halaman">
+                </div>
+                <div class="field slider-field">
+                  <div class="slider-label"><label for="mark-opacity">Opasitas</label><output for="mark-opacity" id="opacity-value">30%</output></div>
+                  <input type="range" id="mark-opacity" min="5" max="100" value="30">
+                </div>
+                <div class="field slider-field">
+                  <div class="slider-label"><label for="mark-angle">Rotasi</label><output for="mark-angle" id="angle-value">-32°</output></div>
+                  <input type="range" id="mark-angle" min="-180" max="180" value="-32">
+                </div>
+                <div class="field position-field">
+                  <span id="position-label">Posisi</span>
+                  <div class="position-grid" id="position-grid" role="group" aria-labelledby="position-label">
+                    <button type="button" data-x="0" data-y="0" aria-pressed="false" aria-label="Kiri atas" title="Kiri atas"></button>
+                    <button type="button" data-x="0.5" data-y="0" aria-pressed="false" aria-label="Tengah atas" title="Tengah atas"></button>
+                    <button type="button" data-x="1" data-y="0" aria-pressed="false" aria-label="Kanan atas" title="Kanan atas"></button>
+                    <button type="button" data-x="0" data-y="0.5" aria-pressed="false" aria-label="Kiri tengah" title="Kiri tengah"></button>
+                    <button type="button" data-x="0.5" data-y="0.5" aria-pressed="true" aria-label="Tengah" title="Tengah"></button>
+                    <button type="button" data-x="1" data-y="0.5" aria-pressed="false" aria-label="Kanan tengah" title="Kanan tengah"></button>
+                    <button type="button" data-x="0" data-y="1" aria-pressed="false" aria-label="Kiri bawah" title="Kiri bawah"></button>
+                    <button type="button" data-x="0.5" data-y="1" aria-pressed="false" aria-label="Tengah bawah" title="Tengah bawah"></button>
+                    <button type="button" data-x="1" data-y="1" aria-pressed="false" aria-label="Kanan bawah" title="Kanan bawah"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field page-scope">
+                <label for="page-scope">Terapkan pada</label>
+                <select id="page-scope">
+                  <option value="all">Semua halaman</option>
+                  <option value="first">Halaman pertama</option>
+                  <option value="last">Halaman terakhir</option>
+                  <option value="range">Rentang halaman</option>
+                </select>
+                <div class="field custom-range" id="custom-range" hidden>
+                  <label class="sr-only" for="page-range">Rentang halaman</label>
+                  <input id="page-range" type="text" placeholder="Contoh 1, 3-5, 8-" inputmode="text" aria-describedby="range-hint" autocomplete="off">
+                  <p class="field-hint" id="range-hint">Rentang dihitung untuk setiap PDF.</p>
+                </div>
+              </div>
+            </fieldset>
+          </section>
+        </div>
+
+        <div class="preview-column">
+          <section class="panel preview-panel" aria-labelledby="preview-title">
+            <div class="panel-heading preview-heading">
+              <div class="heading-label">
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#eye"></use></svg></span>
+                <h2 id="preview-title" tabindex="-1">Pratinjau</h2>
+              </div>
+              <select aria-label="Dokumen pratinjau" id="preview-file">
+                <option value="sample">Dokumen contoh</option>
+              </select>
+            </div>
+
+            <div class="preview-body">
+              <div class="preview-stage" id="preview-stage" aria-busy="true">
+                <div class="preview-paper" id="preview-paper" hidden>
+                  <div class="page-image" id="page-image" aria-hidden="true"></div>
+                  <div class="preview-mark" id="preview-mark" hidden>
+                    <button type="button" class="mark-move" data-edit="move" aria-label="Geser watermark dengan tombol panah">
+                      <canvas id="watermark-canvas" aria-hidden="true"></canvas>
+                    </button>
+                    <span class="mark-frame" aria-hidden="true"></span>
+                    <button type="button" class="mark-handle rotate-handle" data-edit="rotate" aria-label="Putar watermark" title="Putar watermark">
+                      <svg class="icon" aria-hidden="true"><use href="./icons.svg#rotate"></use></svg>
+                    </button>
+                    <button type="button" class="mark-handle resize-handle" data-edit="resize" aria-label="Ubah ukuran watermark" title="Ubah ukuran watermark">
+                      <svg class="icon" aria-hidden="true"><use href="./icons.svg#resize"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <p class="preview-status" id="preview-status" role="status">Memuat pratinjau…</p>
+              </div>
+              <div class="preview-footer">
+                <div class="preview-help">
+                  <p class="preview-tip" id="preview-tip">
+                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#move"></use></svg>
+                    Seret watermark untuk mengedit.
+                  </p>
+                  <a class="mobile-jump" href="#settings-title">Edit pengaturan</a>
+                </div>
+                <div class="page-nav" role="group" aria-label="Navigasi halaman pratinjau">
+                  <button type="button" class="icon-button" id="page-prev" aria-label="Halaman sebelumnya" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-left"></use></svg>
+                  </button>
+                  <span id="page-count" aria-live="polite">0 / 0</span>
+                  <button type="button" class="icon-button" id="page-next" aria-label="Halaman berikutnya" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <p class="inline-message process-error" id="process-error" role="alert" hidden></p>
+              <div class="process-controls">
+                <button class="button primary process-button" id="process-files" type="button" disabled>
+                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#stamp"></use></svg>
+                  <span id="process-label">Terapkan watermark</span>
+                </button>
+                <p class="process-hint" id="process-hint" role="status">Pilih PDF untuk mulai.</p>
+                <progress id="batch-progress" max="1" value="0" aria-label="Progres pemrosesan PDF" hidden></progress>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel results-panel" id="results" aria-labelledby="results-title" hidden>
+            <div class="panel-heading results-heading">
+              <div class="heading-label">
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#check"></use></svg></span>
+                <h2 id="results-title" tabindex="-1">Hasil pemrosesan</h2>
+              </div>
+              <a class="button primary zip-button" id="download-zip" download="webtermark-hasil.zip" aria-disabled="true">
+                <svg class="icon" aria-hidden="true"><use href="./icons.svg#download"></use></svg>
+                <span id="zip-label">Unduh ZIP</span>
+              </a>
+            </div>
+            <p id="results-summary" class="results-summary"></p>
+            <p class="inline-message" id="zip-message" role="status" hidden></p>
+            <ul class="file-list results-list" id="result-list" aria-label="Hasil PDF"></ul>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
