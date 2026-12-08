@@ -3,42 +3,50 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Tambahkan watermark teks atau logo ke banyak PDF sekaligus dan unduh hasilnya sebagai ZIP.">
+    <meta name="description" content="Beri watermark, atur halaman, pisahkan, atau gabungkan PDF langsung di browser.">
     <meta name="theme-color" content="#f7f8fc">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Webtermark | Watermark PDF Massal</title>
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./styles.css">
-    <script type="module" src="./app.js"></script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/toolkit.css">
+    <script type="module" src="/toolkit.js"></script>
   </head>
   <body>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="./" aria-label="Beranda Webtermark">
-          <img src="./favicon.svg" width="34" height="34" alt="">
+        <a class="brand" href="/" data-tool="watermark" aria-label="Beranda Webtermark">
+          <img src="/favicon.svg" width="34" height="34" alt="">
           <span>Webtermark</span>
         </a>
+        <nav class="tool-nav" aria-label="Alat PDF">
+          <a href="/" data-tool="watermark"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#stamp"></use></svg>Watermark</a>
+          <a href="/arrange" data-tool="arrange"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#grid"></use></svg>Arrange</a>
+          <a href="/split" data-tool="split"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#scissors"></use></svg>Split</a>
+          <a href="/merge" data-tool="merge"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#files"></use></svg>Merge</a>
+        </nav>
         <div class="privacy-note">
-          <svg class="icon" aria-hidden="true"><use href="./icons.svg#lock"></use></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"></use></svg>
           File diproses di browser
         </div>
       </div>
     </header>
 
     <main class="main-content">
+      <noscript><p class="notice">Aktifkan JavaScript untuk menggunakan Webtermark.</p></noscript>
+      <p class="navigation-status information-note" role="status" hidden></p>
+      <div data-view="watermark" hidden>
       <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">Watermark PDF <span>Massal</span></h1>
+        <h1 id="page-title" tabindex="-1">Watermark PDF <span>Massal</span></h1>
         <p>Tambahkan watermark teks atau logo ke banyak PDF sekaligus.<br class="intro-break"> Atur sekali, lalu unduh semua hasil.</p>
       </section>
-
-      <noscript><p class="notice">Aktifkan JavaScript untuk membuka editor watermark.</p></noscript>
 
       <div class="workspace">
         <div class="controls-column">
           <section class="panel" aria-labelledby="files-title">
             <div class="panel-heading">
               <div class="heading-label">
-                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#files"></use></svg></span>
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#files"></use></svg></span>
                 <h2 id="files-title">Dokumen PDF</h2>
               </div>
               <span class="file-count" id="file-count">0 file</span>
@@ -47,17 +55,17 @@
               <input type="file" id="pdf-input" accept=".pdf,application/pdf" multiple hidden>
               <div class="dropzone" id="dropzone">
                 <div id="dropzone-empty" class="dropzone-empty">
-                  <span class="dropzone-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#upload"></use></svg></span>
+                  <span class="dropzone-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"></use></svg></span>
                   <p class="dropzone-title">Seret PDF ke sini</p>
                   <p class="dropzone-hint">Pilih satu atau beberapa file dari perangkat.</p>
                   <button class="button primary choose-button" id="choose-files" type="button">
-                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg> Pilih PDF
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg> Pilih PDF
                   </button>
                 </div>
                 <div id="dropzone-filled" hidden>
                   <ul class="file-list" id="file-list" aria-label="Daftar PDF"></ul>
                   <button class="button add-button" id="add-files" type="button">
-                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg> Tambah PDF
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg> Tambah PDF
                   </button>
                 </div>
               </div>
@@ -68,7 +76,7 @@
           <section class="panel" aria-labelledby="settings-title">
             <div class="panel-heading">
               <div class="heading-label">
-                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#sliders"></use></svg></span>
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#sliders"></use></svg></span>
                 <h2 id="settings-title" tabindex="-1">Pengaturan watermark</h2>
               </div>
               <a class="mobile-jump" href="#preview-title">Lihat pratinjau</a>
@@ -76,10 +84,10 @@
             <fieldset class="settings" id="settings-fields" aria-label="Pengaturan watermark">
               <div class="mark-kind" role="group" aria-label="Jenis watermark">
                 <button type="button" class="kind-button" id="use-text" aria-pressed="true">
-                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#text"></use></svg> Teks
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#text"></use></svg> Teks
                 </button>
                 <button type="button" class="kind-button" id="use-image" aria-pressed="false">
-                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#image"></use></svg> Logo / gambar
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#image"></use></svg> Logo / gambar
                 </button>
               </div>
 
@@ -178,7 +186,7 @@
           <section class="panel preview-panel" aria-labelledby="preview-title">
             <div class="panel-heading preview-heading">
               <div class="heading-label">
-                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#eye"></use></svg></span>
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#eye"></use></svg></span>
                 <h2 id="preview-title" tabindex="-1">Pratinjau</h2>
               </div>
               <select aria-label="Dokumen pratinjau" id="preview-file">
@@ -196,10 +204,10 @@
                     </button>
                     <span class="mark-frame" aria-hidden="true"></span>
                     <button type="button" class="mark-handle rotate-handle" data-edit="rotate" aria-label="Putar watermark" title="Putar watermark">
-                      <svg class="icon" aria-hidden="true"><use href="./icons.svg#rotate"></use></svg>
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate"></use></svg>
                     </button>
                     <button type="button" class="mark-handle resize-handle" data-edit="resize" aria-label="Ubah ukuran watermark" title="Ubah ukuran watermark">
-                      <svg class="icon" aria-hidden="true"><use href="./icons.svg#resize"></use></svg>
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#resize"></use></svg>
                     </button>
                   </div>
                 </div>
@@ -208,27 +216,28 @@
               <div class="preview-footer">
                 <div class="preview-help">
                   <p class="preview-tip" id="preview-tip">
-                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#move"></use></svg>
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#move"></use></svg>
                     Seret watermark untuk mengedit.
                   </p>
                   <a class="mobile-jump" href="#settings-title">Edit pengaturan</a>
                 </div>
                 <div class="page-nav" role="group" aria-label="Navigasi halaman pratinjau">
                   <button type="button" class="icon-button" id="page-prev" aria-label="Halaman sebelumnya" disabled>
-                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-left"></use></svg>
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
                   </button>
                   <span id="page-count" aria-live="polite">0 / 0</span>
                   <button type="button" class="icon-button" id="page-next" aria-label="Halaman berikutnya" disabled>
-                    <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-right"></use></svg>
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
                   </button>
                 </div>
               </div>
               <p class="inline-message process-error" id="process-error" role="alert" hidden></p>
               <div class="process-controls">
                 <button class="button primary process-button" id="process-files" type="button" disabled>
-                  <svg class="icon" aria-hidden="true"><use href="./icons.svg#stamp"></use></svg>
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#stamp"></use></svg>
                   <span id="process-label">Terapkan watermark</span>
                 </button>
+                <button type="button" class="button secondary" id="cancel-watermark" hidden>Batalkan pemrosesan</button>
                 <p class="process-hint" id="process-hint" role="status">Pilih PDF untuk mulai.</p>
                 <progress id="batch-progress" max="1" value="0" aria-label="Progres pemrosesan PDF" hidden></progress>
               </div>
@@ -238,20 +247,25 @@
           <section class="panel results-panel" id="results" aria-labelledby="results-title" hidden>
             <div class="panel-heading results-heading">
               <div class="heading-label">
-                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#check"></use></svg></span>
+                <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg></span>
                 <h2 id="results-title" tabindex="-1">Hasil pemrosesan</h2>
               </div>
               <a class="button primary zip-button" id="download-zip" download="webtermark-hasil.zip" aria-disabled="true">
-                <svg class="icon" aria-hidden="true"><use href="./icons.svg#download"></use></svg>
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg>
                 <span id="zip-label">Unduh ZIP</span>
               </a>
             </div>
             <p id="results-summary" class="results-summary"></p>
             <p class="inline-message" id="zip-message" role="status" hidden></p>
             <ul class="file-list results-list" id="result-list" aria-label="Hasil PDF"></ul>
+            <div id="watermark-transfers" hidden></div>
           </section>
         </div>
       </div>
+      </div>
+      <div data-view="arrange" hidden></div>
+      <div data-view="split" hidden></div>
+      <div data-view="merge" hidden></div>
     </main>
   </body>
 </html>

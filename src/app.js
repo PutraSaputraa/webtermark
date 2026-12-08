@@ -1,5 +1,6 @@
 import { createPreview } from "./pdf-preview.js";
 import { clampPosition, includesPage, parsePageRange, placeWatermark } from "./watermark.js";
+import { bindPdfPicker, confirmDiscard, fileLabels, formatSize, icon, isPdf, mountTransfers, runPdfWorker, setMessage } from "./tool-ui.js";
 
 const byId = id => document.getElementById(id);
 const pdfInput = byId("pdf-input");
@@ -22,6 +23,7 @@ const angleInput = byId("mark-angle");
 const positionButtons = [...byId("position-grid").querySelectorAll("button")];
 const previewControls = [...previewMark.querySelectorAll("button")];
 const processButton = byId("process-files");
+const cancelButton = byId("cancel-watermark");
 const progress = byId("batch-progress");
 const resultsPanel = byId("results");
 const zipLink = byId("download-zip");
@@ -33,7 +35,6 @@ const nextButton = byId("page-next");
 const paper = byId("preview-paper");
 const files = [];
 const resultUrls = [];
-const numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const fontChoices = {
   "sans-bold": "800 180px Arial, sans-serif",
   sans: "400 180px Arial, sans-serif",
@@ -54,6 +55,12 @@ let drag;
 let processing = false;
 let zipInProgress = false;
 let batchResults = [];
+let batchController;
+let active = false;
+let savedPreviewPage = 1;
+let changed = false;
+let renderTransfers = () => {};
+const pendingDownloads = new Set();
 
 const preview = createPreview({
   stage: byId("preview-stage"),
@@ -70,54 +77,18 @@ const preview = createPreview({
 });
 
 function showMessage(id, message = "") {
-  const element = byId(id);
-  element.textContent = message;
-  element.hidden = !message;
-}
-
-function icon(name) {
-  const namespace = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(namespace, "svg");
-  svg.classList.add("icon");
-  svg.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS(namespace, "use");
-  use.setAttribute("href", `./icons.svg#${name}`);
-  svg.append(use);
-  return svg;
-}
-
-function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${numberFormat.format(bytes / 1024)} KB`;
-  return `${numberFormat.format(bytes / 1024 ** 2)} MB`;
-}
-
-function fileLabels(name, details, image) {
-  const badge = document.createElement("span");
-  badge.className = "file-icon";
-  badge.append(icon(image));
-
-  const labels = document.createElement("span");
-  labels.className = "file-labels";
-  const title = document.createElement("span");
-  title.className = "filename";
-  title.textContent = name;
-  title.title = name;
-  const meta = document.createElement("span");
-  meta.className = "file-meta";
-  meta.textContent = details;
-  labels.append(title, meta);
-  return [badge, labels];
+  setMessage(byId(id), message);
 }
 
 function selectPreview(id) {
   previewId = id;
+  savedPreviewPage = 1;
   previewFile.value = id;
   for (const button of fileList.querySelectorAll(".file-select")) {
     button.setAttribute("aria-current", String(button.dataset.id === id));
   }
   const entry = files.find(item => item.id === id);
-  void preview.open(entry?.file);
+  if (active) void preview.open(entry?.file);
 }
 
 function renderFiles() {
@@ -158,12 +129,12 @@ function renderFiles() {
 }
 
 function addFiles(selection) {
-  if (processing) return;
+  if (processing) return false;
   const previousCount = files.length;
   let skipped = 0;
 
   for (const file of selection) {
-    if ((!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") || file.size === 0) {
+    if (!isPdf(file)) {
       skipped += 1;
       continue;
     }
@@ -178,6 +149,8 @@ function addFiles(selection) {
     selectPreview(files[0].id);
     if (document.activeElement === document.body) fileList.querySelector(".file-select")?.focus({ preventScroll: true });
   }
+  if (files.length > previousCount) changed = true;
+  return files.length > previousCount;
 }
 
 function removeFile(id) {
@@ -185,6 +158,7 @@ function removeFile(id) {
   const index = files.findIndex(file => file.id === id);
   if (index < 0) return;
   files.splice(index, 1);
+  changed = true;
   showMessage("file-message");
   showMessage("process-error");
   renderFiles();
@@ -315,6 +289,7 @@ function chooseKind(kind) {
 
 function setPosition(x, y) {
   position = { x: clampPosition(x), y: clampPosition(y) };
+  changed = true;
   for (const button of positionButtons) {
     const selected = Number(button.dataset.x) === position.x && Number(button.dataset.y) === position.y;
     button.setAttribute("aria-pressed", String(selected));
@@ -335,6 +310,7 @@ function updateProcessingControls() {
   pdfInput.disabled = processing;
   chooseButton.disabled = processing;
   addButton.disabled = processing;
+  cancelButton.hidden = !processing;
   for (const button of fileList.querySelectorAll(".remove-file")) button.disabled = processing;
   byId("process-label").textContent = processing ? "Sedang memproses" : "Terapkan watermark";
   if (processing) return;
@@ -344,26 +320,6 @@ function updateProcessingControls() {
   if (!files.length) hint = "Pilih PDF untuk mulai.";
   else if (!markReady) hint = markKind === "text" ? "Isi teks watermark untuk mulai." : "Pilih gambar untuk mulai.";
   byId("process-hint").textContent = hint;
-}
-
-function runWorker(message, onUpdate) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./pdf-worker.js", import.meta.url), { type: "module" });
-    const fail = () => {
-      worker.terminate();
-      reject(new Error("Pemrosesan tidak selesai."));
-    };
-    worker.addEventListener("error", fail);
-    worker.addEventListener("messageerror", fail);
-    worker.addEventListener("message", ({ data }) => {
-      if (data.type === "error") fail();
-      else if (data.type === "done") {
-        worker.terminate();
-        resolve(data);
-      } else onUpdate?.(data);
-    });
-    worker.postMessage(message);
-  });
 }
 
 function renderResults() {
@@ -390,6 +346,8 @@ function renderResults() {
       link.setAttribute("aria-label", `Unduh ${result.name}`);
       link.title = "Unduh PDF";
       link.append(icon("download"));
+      pendingDownloads.add(result);
+      link.addEventListener("click", () => pendingDownloads.delete(result));
       row.append(link);
     } else {
       row.classList.add("is-error");
@@ -397,7 +355,8 @@ function renderResults() {
     list.append(row);
   }
 
-  if (batchResults.length) {
+  renderTransfers(batchResults);
+  if (active && batchResults.length) {
     byId("results-title").focus({ preventScroll: true });
     resultsPanel.scrollIntoView({ block: "nearest" });
   }
@@ -416,10 +375,14 @@ async function processFiles() {
     }
   }
 
+  if (pendingDownloads.size && !await confirmDiscard("Hasil baru akan mengganti PDF yang belum kamu unduh.", "Terapkan watermark")) return;
   const settings = readSettings(ranges);
   const batch = files.map(entry => entry.file);
   processing = true;
+  batchController = new AbortController();
   batchResults = [];
+  pendingDownloads.clear();
+  renderTransfers([]);
   resultsPanel.hidden = true;
   zipLink.removeAttribute("href");
   zipLink.setAttribute("aria-disabled", "true");
@@ -436,17 +399,26 @@ async function processFiles() {
   try {
     const watermark = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     if (!watermark) throw new Error("Watermark tidak dapat disiapkan.");
-    await runWorker({ type: "batch", files: batch, watermark, settings }, data => {
-      if (data.type === "progress") byId("process-hint").textContent = `Memproses ${data.index + 1} dari ${data.total} PDF…`;
-      if (data.type === "file") {
-        batchResults.push(data.result);
-        progress.value = batchResults.length;
-      }
+    await runPdfWorker({ type: "batch", files: batch, watermark, settings }, {
+      signal: batchController.signal,
+      onUpdate(data) {
+        if (data.type === "progress") byId("process-hint").textContent = `Memproses ${data.index + 1} dari ${data.total} PDF…`;
+        if (data.type === "file") {
+          batchResults.push(data.result);
+          progress.value = batchResults.length;
+        }
+      },
     });
-  } catch {
-    showMessage("process-error", "Pemrosesan terhenti. Coba jalankan lagi dengan lebih sedikit PDF.");
+    changed = batchResults.some(result => result.error);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      showMessage("process-error", batchResults.some(result => result.blob)
+        ? "Pemrosesan dibatalkan. PDF yang sudah selesai tersedia di hasil."
+        : "Pemrosesan dibatalkan.");
+    } else showMessage("process-error", error.message);
   } finally {
     processing = false;
+    batchController = undefined;
     updateProcessingControls();
     renderResults();
     void prepareZip();
@@ -463,7 +435,7 @@ async function prepareZip() {
   label.textContent = "Menyiapkan ZIP…";
 
   try {
-    const { archive } = await runWorker({ type: "zip", files: successful });
+    const { archive } = await runPdfWorker({ type: "zip", files: successful });
     const url = URL.createObjectURL(archive);
     resultUrls.push(url);
     zipLink.href = url;
@@ -478,43 +450,9 @@ async function prepareZip() {
   }
 }
 
-chooseButton.addEventListener("click", () => pdfInput.click());
-addButton.addEventListener("click", () => pdfInput.click());
-pdfInput.addEventListener("change", () => {
-  addFiles(pdfInput.files);
-  pdfInput.value = "";
-});
-
-const dropzone = byId("dropzone");
-const draggingFiles = event => event.dataTransfer?.types.includes("Files");
-let dragDepth = 0;
-dropzone.addEventListener("dragenter", event => {
-  if (!draggingFiles(event) || processing) return;
-  event.preventDefault();
-  dragDepth += 1;
-  dropzone.classList.add("is-dragging");
-});
-dropzone.addEventListener("dragleave", () => {
-  dragDepth = Math.max(0, dragDepth - 1);
-  if (!dragDepth) dropzone.classList.remove("is-dragging");
-});
-dropzone.addEventListener("dragover", event => {
-  if (!draggingFiles(event)) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = processing ? "none" : "copy";
-});
-dropzone.addEventListener("drop", event => {
-  if (!draggingFiles(event)) return;
-  event.preventDefault();
-  dragDepth = 0;
-  dropzone.classList.remove("is-dragging");
-  addFiles(event.dataTransfer.files);
-});
-window.addEventListener("dragover", event => {
-  if (draggingFiles(event)) event.preventDefault();
-});
-window.addEventListener("drop", event => {
-  if (draggingFiles(event)) event.preventDefault();
+bindPdfPicker({
+  zone: byId("dropzone"), input: pdfInput, buttons: [chooseButton, addButton],
+  onFiles: addFiles, isLocked: () => processing,
 });
 
 previewFile.addEventListener("change", () => selectPreview(previewFile.value));
@@ -632,6 +570,27 @@ previewMark.querySelector(".mark-move").addEventListener("dblclick", () => {
 });
 
 processButton.addEventListener("click", () => void processFiles());
+cancelButton.addEventListener("click", () => batchController?.abort());
+zipLink.addEventListener("click", () => { if (zipLink.hasAttribute("href")) pendingDownloads.clear(); });
+for (const event of ["input", "change"]) settingsFields.addEventListener(event, () => { changed = true; });
 
 drawMark();
-void preview.open();
+
+export function mountWatermark(onTransfer) {
+  renderTransfers = mountTransfers(byId("watermark-transfers"), "watermark", onTransfer);
+  return {
+    receive: addFiles,
+    busy: () => processing,
+    dirty: () => processing || pendingDownloads.size > 0 || Boolean(files.length && changed),
+    activate(value) {
+      active = value;
+      if (value) {
+        const entry = files.find(item => item.id === previewId);
+        void preview.open(entry?.file, { number: savedPreviewPage });
+      } else {
+        savedPreviewPage = previewPage.number || savedPreviewPage;
+        preview.close();
+      }
+    },
+  };
+}

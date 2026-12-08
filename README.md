@@ -1,6 +1,6 @@
 # Webtermark
 
-Webtermark menambahkan watermark teks atau logo ke banyak PDF dengan satu pengaturan. Browser memproses file secara lokal dan menyediakan setiap hasil sebagai PDF tersendiri atau satu arsip ZIP.
+Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Arrange, Split, atau Merge dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
 
 ## Jalankan di komputer
 
@@ -13,6 +13,8 @@ npm start
 
 Buka alamat lokal yang dicetak di terminal. Jalankan `npm run build` untuk menyiapkan folder `dist/` bagi hosting statis.
 
+Jalankan `npm test` untuk menguji pengolahan urutan halaman, rotasi, pemisahan, dan penggabungan PDF.
+
 ## Gunakan editor
 
 1. Pilih atau seret beberapa PDF ke daftar dokumen.
@@ -20,4 +22,11 @@ Buka alamat lokal yang dicetak di terminal. Jalankan `npm run build` untuk menyi
 3. Pilih semua halaman, halaman pertama, halaman terakhir, atau sebuah rentang. Rentang `1, 3-5, 8-` mencakup halaman 1, 3 sampai 5, dan halaman 8 hingga akhir pada setiap PDF.
 4. Terapkan watermark, lalu unduh hasil sebagai PDF atau ZIP. File yang gagal diproses muncul di daftar hasil dengan alasan kegagalannya.
 
-PDF bersandi perlu dibuka kuncinya sebelum diproses. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.
+## Gunakan Arrange, Split, dan Merge
+
+- **Arrange** menata, memutar, menyalin, atau menghapus halaman. Seret pegangan halaman, gunakan tombol maju dan mundur, atau klik pegangan untuk memilih posisi tujuan.
+- **Split** menerima rentang, membuat satu file per halaman, membagi per jumlah halaman, atau mengekspor halaman terpilih menjadi satu PDF. Hasil dengan beberapa file tersedia dalam ZIP.
+- **Merge** menggabungkan PDF sesuai daftar. Urutkan dengan pegangan, tombol posisi, atau nama file. File yang sama dapat muncul beberapa kali.
+- **Lanjutkan dengan alat lainnya** menyalurkan hasil yang dipilih ke alat berikutnya dalam tab yang sama.
+
+PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge memerlukan PDF tanpa formulir interaktif atau tanda tangan digital. Hasil ketiga alat menyalin halaman, dan pengaturan tingkat dokumen yang terdeteksi ditampilkan sebagai catatan sebelum pemrosesan. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.

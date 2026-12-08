@@ -1,5 +1,7 @@
 import { PDFDocument, degrees } from "./vendor/pdf-lib.esm.min.js";
 import { includesPage, placeWatermark } from "./watermark.js";
+import { exportArranged, exportMerged, exportSplit, inspectPdf, pdfError } from "./pdf-edit.js";
+import { pdfStem } from "./pdf-plan.js";
 
 function visiblePage(page) {
   const media = page.getMediaBox();
@@ -66,8 +68,7 @@ async function applyWatermark(file, imageBytes, settings) {
 }
 
 function outputName(filename, usedNames) {
-  const cleaned = filename.replace(/\.pdf$/i, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
-  const stem = Array.from(cleaned.trim()).slice(0, 110).join("") || "dokumen";
+  const stem = pdfStem(filename);
   let candidate = `${stem}-watermark.pdf`;
   let suffix = 2;
   while (usedNames.has(candidate.toLowerCase())) {
@@ -89,29 +90,51 @@ async function processBatch({ files, watermark, settings }) {
       const name = result.blob ? outputName(file.name, usedNames) : file.name;
       self.postMessage({ type: "file", result: { name, ...result } });
     } catch (error) {
-      const message = error?.message?.startsWith("Input document to `PDFDocument.load` is encrypted.")
-        ? "PDF terkunci atau dilindungi sandi."
-        : "PDF tidak bisa diproses. Periksa kembali file aslinya.";
-      self.postMessage({ type: "file", result: { name: file.name, error: message } });
+      self.postMessage({ type: "file", result: { name: file.name, error: pdfError(error) } });
     }
   }
 
-  self.postMessage({ type: "done" });
 }
 
 async function createArchive(files) {
   await import("./vendor/jszip.min.js");
   const zip = new self.JSZip();
   for (const { name, blob } of files) zip.file(name, blob);
-  const archive = await zip.generateAsync({ type: "blob", streamFiles: true });
-  self.postMessage({ type: "done", archive });
+  return zip.generateAsync({ type: "blob", streamFiles: true }, ({ percent }) => {
+    report(percent, 100, "Menyiapkan ZIP…");
+  });
+}
+
+const report = (completed, total, message) => self.postMessage({ type: "progress", completed, total, message });
+const sendFile = result => self.postMessage({ type: "file", result });
+
+async function inspectFiles(files) {
+  const entries = [];
+  for (const [index, file] of files.entries()) {
+    report(index, files.length, `Memeriksa PDF ${index + 1} dari ${files.length}…`);
+    try {
+      entries.push(await inspectPdf(file));
+    } catch (error) {
+      entries.push({ error: pdfError(error) });
+    }
+  }
+  return entries;
 }
 
 self.addEventListener("message", async ({ data }) => {
   try {
-    if (data.type === "zip") await createArchive(data.files);
-    else await processBatch(data);
-  } catch {
-    self.postMessage({ type: "error" });
+    const result = { type: "done" };
+    switch (data.type) {
+      case "batch": await processBatch(data); break;
+      case "zip": result.archive = await createArchive(data.files); break;
+      case "inspect": result.entries = await inspectFiles(data.files); break;
+      case "arrange": sendFile(await exportArranged(data, report)); break;
+      case "split": await exportSplit(data, report, sendFile); break;
+      case "merge": sendFile(await exportMerged(data, report)); break;
+      default: throw new Error();
+    }
+    self.postMessage(result);
+  } catch (error) {
+    self.postMessage({ type: "error", message: pdfError(error) });
   }
 });

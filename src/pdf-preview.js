@@ -1,14 +1,10 @@
-import { getDocument, GlobalWorkerOptions, PasswordResponses } from "./vendor/pdf.min.mjs";
-
-const assetUrl = path => new URL(`./vendor/${path}`, import.meta.url).href;
-GlobalWorkerOptions.workerSrc = assetUrl("pdf.worker.min.mjs");
+import { createPdfSession } from "./pdf-renderer.js";
+import { element, glyph, openDialog } from "./tool-ui.js";
 
 export function createPreview({ stage, paper, pageImage, status, onChange }) {
-  let documentRequest = 0;
-  let pageRequest = 0;
-  let loadingTask;
-  let renderTask;
-  let pdf;
+  let session;
+  let render;
+  let reading;
   let selectedPage = { number: 0, total: 0, dimensions: null };
 
   function showStatus(message, busy = false) {
@@ -19,82 +15,101 @@ export function createPreview({ stage, paper, pageImage, status, onChange }) {
     onChange(selectedPage);
   }
 
-  async function showPage(number) {
-    if (!pdf || number < 1 || number > pdf.numPages) return;
+  function releaseCanvas() {
+    const old = pageImage.querySelector("canvas");
+    if (old) old.width = old.height = 0;
+    pageImage.replaceChildren();
+  }
 
-    const request = ++pageRequest;
-    renderTask?.cancel();
-    renderTask = undefined;
-    selectedPage = { number, total: pdf.numPages, dimensions: null };
+  async function showPage(number, rotation = 0) {
+    if (!session || number < 1 || number > selectedPage.total) return;
+    render?.abort();
+    const controller = new AbortController();
+    render = controller;
+    selectedPage = { number, total: selectedPage.total, dimensions: null };
     showStatus("Memuat pratinjau…", true);
 
     try {
-      const page = await pdf.getPage(number);
-      if (request !== pageRequest) return;
-
-      const dimensions = page.getViewport({ scale: 1 });
-      const scale = 1200 / Math.max(dimensions.width, dimensions.height);
-      const viewport = page.getViewport({ scale });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(viewport.width));
-      canvas.height = Math.max(1, Math.round(viewport.height));
-      renderTask = page.render({ canvas, viewport });
-      await renderTask.promise;
-      page.cleanup();
-      if (request !== pageRequest) return;
-
-      renderTask = undefined;
-      pageImage.replaceChildren(canvas);
+      const { canvas, dimensions } = await session.render(number, rotation, 1200, controller.signal);
+      if (controller.signal.aborted) {
+        canvas.width = canvas.height = 0;
+        return;
+      }
+      releaseCanvas();
+      pageImage.append(canvas);
       paper.style.setProperty("--page-ratio", dimensions.width / dimensions.height);
       selectedPage.dimensions = dimensions;
       showStatus("");
     } catch {
-      if (request === pageRequest) showStatus("Halaman ini tidak dapat ditampilkan.");
+      if (!controller.signal.aborted) showStatus("Halaman ini tidak dapat ditampilkan.");
     }
   }
 
-  async function open(file) {
-    const request = ++documentRequest;
-    pageRequest += 1;
-    renderTask?.cancel();
-    renderTask = undefined;
-    if (loadingTask) void loadingTask.destroy().catch(() => {});
-    loadingTask = undefined;
-    pdf = undefined;
+  function close() {
+    render?.abort();
+    render = undefined;
+    session?.close();
+    session = undefined;
+    reading = undefined;
     selectedPage = { number: 0, total: 0, dimensions: null };
-    pageImage.replaceChildren();
+    releaseCanvas();
+  }
+
+  async function open(file, { number = 1, rotation = 0 } = {}) {
+    close();
+    const source = createPdfSession(file);
+    session = source;
+    reading = source;
     showStatus("Memuat pratinjau…", true);
-
-    let passwordNeeded = false;
     try {
-      const source = file
-        ? { data: new Uint8Array(await file.arrayBuffer()) }
-        : { url: new URL("./sample.pdf", import.meta.url).href };
-      if (request !== documentRequest) return;
-
-      const task = getDocument({
-        ...source,
-        cMapUrl: assetUrl("cmaps/"),
-        standardFontDataUrl: assetUrl("standard_fonts/"),
-        wasmUrl: assetUrl("wasm/"),
-        iccUrl: assetUrl("iccs/"),
-        isEvalSupported: false,
-      });
-      loadingTask = task;
-      task.onPassword = (_, reason) => {
-        passwordNeeded = reason === PasswordResponses.NEED_PASSWORD || reason === PasswordResponses.INCORRECT_PASSWORD;
-        if (request === documentRequest) showStatus("PDF ini terkunci dengan sandi.");
-        void task.destroy().catch(() => {});
-      };
-
-      const document = await task.promise;
-      if (request !== documentRequest) return;
-      pdf = document;
-      await showPage(1);
-    } catch {
-      if (request === documentRequest && !passwordNeeded) showStatus("Pratinjau PDF tidak dapat dimuat.");
+      const document = await source.ready();
+      if (reading !== source) return;
+      if (!document.numPages) {
+        showStatus("PDF ini tidak memiliki halaman.");
+        return;
+      }
+      selectedPage.total = document.numPages;
+      await showPage(Math.min(number, document.numPages), rotation);
+    } catch (error) {
+      if (reading === source) {
+        showStatus(error.message === "PDF ini terkunci dengan sandi." ? error.message : "Pratinjau PDF tidak dapat dimuat.");
+      }
     }
   }
 
-  return { open, showPage };
+  return { open, showPage, close };
+}
+
+export function openPdfPreview(file, { number = 1, rotation = 0, single = false, title = file.name } = {}) {
+  const body = element("div", "dialog-preview");
+  body.innerHTML = `<div class="preview-stage"><div class="preview-paper" hidden><div class="page-image" aria-hidden="true"></div></div>
+    <p class="preview-status" role="status">Memuat pratinjau…</p></div>
+    <div class="page-nav dialog-nav" role="group" aria-label="Navigasi pratinjau">
+      <button type="button" class="icon-button" aria-label="Halaman sebelumnya" data-prev>${glyph("chevron-left")}</button>
+      <span aria-live="polite"></span>
+      <button type="button" class="icon-button" aria-label="Halaman berikutnya" data-next>${glyph("chevron-right")}</button>
+    </div>`;
+  const previous = body.querySelector("[data-prev]");
+  const next = body.querySelector("[data-next]");
+  const numberLabel = body.querySelector(".dialog-nav span");
+  let current = number;
+  const preview = createPreview({
+    stage: body.querySelector(".preview-stage"),
+    paper: body.querySelector(".preview-paper"),
+    pageImage: body.querySelector(".page-image"),
+    status: body.querySelector(".preview-status"),
+    onChange(page) {
+      current = page.number || number;
+      previous.hidden = next.hidden = single;
+      previous.disabled = page.number <= 1;
+      next.disabled = page.number >= page.total;
+      numberLabel.textContent = single ? `Halaman asal ${number}` : `Halaman ${page.number} / ${page.total}`;
+    },
+  });
+  previous.addEventListener("click", () => void preview.showPage(current - 1));
+  next.addEventListener("click", () => void preview.showPage(current + 1));
+  const dialog = openDialog(`Pratinjau ${title}`, body);
+  dialog.classList.add("pdf-dialog");
+  dialog.addEventListener("close", preview.close, { once: true });
+  void preview.open(file, { number, rotation });
 }

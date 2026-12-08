@@ -26,9 +26,13 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, "http://localhost");
     const pathname = decodeURIComponent(url.pathname);
-    const file = resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
+    let file = resolve(root, `.${pathname === "/" ? "/index.html" : pathname}`);
     if (!file.startsWith(`${root}${sep}`)) throw new Error("File di luar folder dist.");
-    const info = await stat(file);
+    let info = await stat(file);
+    if (info.isDirectory()) {
+      file = resolve(file, "index.html");
+      info = await stat(file);
+    }
     if (!info.isFile()) throw new Error("File tidak ditemukan.");
 
     response.writeHead(200, {

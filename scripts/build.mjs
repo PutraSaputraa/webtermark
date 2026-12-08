@@ -1,5 +1,6 @@
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { toolRoutes } from "../src/routes.js";
 
 const source = new URL("../src/", import.meta.url);
 const output = new URL("../dist/", import.meta.url);
@@ -68,8 +69,15 @@ async function writeSample() {
 
 await cp(source, output, { recursive: true });
 await mkdir(new URL("vendor/", output), { recursive: true });
+const appHtml = await readFile(new URL("index.html", source), "utf8");
 await Promise.all([
   writeSample(),
+  ...Object.values(toolRoutes).map(async ({ path, title }) => {
+    const directory = new URL(`${path === "/" ? "watermark" : path.slice(1)}/`, output);
+    await mkdir(directory, { recursive: true });
+    const page = appHtml.replace("<title>Webtermark | Watermark PDF Massal</title>", `<title>Webtermark | ${title}</title>`);
+    await writeFile(new URL("index.html", directory), page);
+  }),
   ...Object.entries(vendorFiles).map(([name, path]) => cp(
     new URL(path, dependencies),
     new URL(`vendor/${name}`, output),
