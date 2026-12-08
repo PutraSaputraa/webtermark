@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { toolRoutes } from "../src/routes.js";
+import { ocrAssetFolder, ocrWorkerPolicy } from "../src/ocr/assets.js";
 
 const source = new URL("../src/", import.meta.url);
 const output = new URL("../dist/", import.meta.url);
@@ -21,6 +22,34 @@ const vendorFiles = {
   standard_fonts: "pdfjs-dist/standard_fonts",
   wasm: "pdfjs-dist/wasm",
 };
+
+async function copyOcrAssets() {
+  const ocr = new URL(`vendor/${ocrAssetFolder}/`, output);
+  await Promise.all(["core/", "models/"].map(path => mkdir(new URL(path, ocr), { recursive: true })));
+  const files = {
+    "tesseract.esm.min.js": "tesseract.js/dist/tesseract.esm.min.js",
+    "worker.min.js": "tesseract.js/dist/worker.min.js",
+    "worker.min.js.LICENSE.txt": "tesseract.js/dist/worker.min.js.LICENSE.txt",
+    "LICENSE-tesseract.txt": "tesseract.js/LICENSE.md",
+    "LICENSE-core.txt": "tesseract.js-core/LICENSE",
+    "LICENSE-pako.txt": "pako/LICENSE",
+    "NotoSans-Regular.ttf": "@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf",
+    "LICENSE-font.txt": "@expo-google-fonts/noto-sans/LICENSE_FONT",
+  };
+  for (const variant of ["lstm", "simd-lstm", "relaxedsimd-lstm"]) {
+    const file = `tesseract-core-${variant}.wasm.js`;
+    files[`core/${file}`] = `tesseract.js-core/${file}`;
+  }
+  for (const code of ["eng", "ind"]) {
+    files[`models/${code}.traineddata.gz`] = `@tesseract.js-data/${code}/4.0.0_best_int/${code}.traineddata.gz`;
+  }
+  await Promise.all(Object.entries(files).map(([path, sourcePath]) => cp(new URL(sourcePath, dependencies), new URL(path, ocr))));
+  // The UMD build includes pako. Wrap it as a module for the native PDF worker.
+  const fontkit = await readFile(new URL("@pdf-lib/fontkit/dist/fontkit.umd.min.js", dependencies), "utf8");
+  await writeFile(new URL("fontkit.mjs", ocr), `const scope = {};\n(function () {\n${fontkit}\n}).call(scope);\nexport default scope.fontkit;\n`);
+  await cp(new URL("ocr/THIRD-PARTY.txt", source), new URL("THIRD-PARTY.txt", ocr));
+  await writeFile(new URL("_headers", output), `/vendor/${ocrAssetFolder}/*\n  Cache-Control: public, max-age=31536000, immutable\n/vendor/${ocrAssetFolder}/worker.min.js\n  Content-Security-Policy: ${ocrWorkerPolicy}\n/ocr/recognition-worker.js\n  Content-Security-Policy: ${ocrWorkerPolicy}\n/pdf-worker.js\n  Content-Security-Policy: ${ocrWorkerPolicy}\n`);
+}
 
 async function writeSample() {
   const sample = await PDFDocument.create();
@@ -72,6 +101,7 @@ await mkdir(new URL("vendor/", output), { recursive: true });
 const appHtml = await readFile(new URL("index.html", source), "utf8");
 await Promise.all([
   writeSample(),
+  copyOcrAssets(),
   ...Object.values(toolRoutes).map(async ({ path, title }) => {
     const directory = new URL(`${path === "/" ? "watermark" : path.slice(1)}/`, output);
     await mkdir(directory, { recursive: true });

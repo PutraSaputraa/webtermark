@@ -182,7 +182,7 @@ export function runPdfWorker(message, { onUpdate, signal } = {}) {
     worker.addEventListener("message", ({ data }) => {
       if (data.type === "error") finish(reject, new Error(data.message || "Pemrosesan PDF gagal."));
       else if (data.type === "done") finish(resolve, data);
-      else onUpdate?.(data);
+      else onUpdate?.(data, worker);
     });
     try {
       worker.postMessage(message);

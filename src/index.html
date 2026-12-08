@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Beri watermark, atur halaman, pisahkan, atau gabungkan PDF langsung di browser.">
+    <meta name="description" content="Beri watermark, atur halaman, pisahkan, gabungkan, atau ekstrak teks dari dokumen langsung di browser.">
     <meta name="theme-color" content="#f7f8fc">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Webtermark | Watermark PDF Massal</title>
@@ -24,6 +24,7 @@
           <a href="/arrange" data-tool="arrange"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#grid"></use></svg>Arrange</a>
           <a href="/split" data-tool="split"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#scissors"></use></svg>Split</a>
           <a href="/merge" data-tool="merge"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#files"></use></svg>Merge</a>
+          <a href="/ocr" data-tool="ocr"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan-text"></use></svg>OCR</a>
         </nav>
         <div class="privacy-note">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"></use></svg>
@@ -266,6 +267,7 @@
       <div data-view="arrange" hidden></div>
       <div data-view="split" hidden></div>
       <div data-view="merge" hidden></div>
+      <div data-view="ocr" hidden><p class="status-text navigation-status" role="status">Memuat editor OCR…</p></div>
     </main>
   </body>
 </html>

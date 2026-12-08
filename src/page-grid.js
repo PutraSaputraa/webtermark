@@ -69,6 +69,7 @@ export function createPageGrid(host, makeCard, describe = entry => entry) {
       render();
     },
     setActive(value) {
+      if (active === value) return;
       active = value;
       if (active) render();
       else {
@@ -89,7 +90,7 @@ export function createPageGrid(host, makeCard, describe = entry => entry) {
   };
 }
 
-export function createPageCard({ actions = [], onSelect, onPreview, reorder = false }) {
+export function createPageCard({ actions = [], onSelect, onPreview, reorder = false, thumbnail = mountThumbnail }) {
   const card = element("article", "page-card");
   const header = element("div", "tile-heading");
   const choice = element("label", "page-choice");
@@ -138,7 +139,7 @@ export function createPageCard({ actions = [], onSelect, onPreview, reorder = fa
     update(entry, positionIndex, count) {
       if (!view || view.file !== entry.file || view.number !== entry.number || view.rotation !== entry.rotation) {
         dispose?.();
-        dispose = mountThumbnail(image, entry);
+        dispose = thumbnail(image, entry);
       }
       view = entry;
       index = positionIndex;

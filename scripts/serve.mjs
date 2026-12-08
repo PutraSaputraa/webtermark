@@ -4,6 +4,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ocrAssetFolder, ocrWorkerPolicy } from "../src/ocr/assets.js";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));
 const contentTypes = {
@@ -15,6 +16,7 @@ const contentTypes = {
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
+  ".ttf": "font/ttf",
 };
 
 const server = createServer(async (request, response) => {
@@ -35,11 +37,14 @@ const server = createServer(async (request, response) => {
     }
     if (!info.isFile()) throw new Error("File tidak ditemukan.");
 
+    const ocrAsset = pathname.startsWith(`/vendor/${ocrAssetFolder}/`);
+    const protectedWorker = ["/ocr/recognition-worker.js", "/pdf-worker.js", `/vendor/${ocrAssetFolder}/worker.min.js`].includes(pathname);
     response.writeHead(200, {
       "Content-Type": contentTypes[extname(file)] ?? "application/octet-stream",
       "Content-Length": info.size,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "no-cache",
+      "Cache-Control": ocrAsset ? "public, max-age=31536000, immutable" : "no-cache",
+      ...(protectedWorker ? { "Content-Security-Policy": ocrWorkerPolicy } : {}),
     });
     if (request.method === "HEAD") response.end();
     else createReadStream(file).on("error", () => response.destroy()).pipe(response);

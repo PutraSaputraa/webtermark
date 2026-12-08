@@ -107,6 +107,14 @@ async function createArchive(files) {
 
 const report = (completed, total, message) => self.postMessage({ type: "progress", completed, total, message });
 const sendFile = result => self.postMessage({ type: "file", result });
+const rasterWaiters = new Map();
+
+function requestRaster(number) {
+  return new Promise((resolve, reject) => {
+    rasterWaiters.set(number, { resolve, reject });
+    self.postMessage({ type: "ocr-raster", number });
+  });
+}
 
 async function inspectFiles(files) {
   const entries = [];
@@ -122,6 +130,13 @@ async function inspectFiles(files) {
 }
 
 self.addEventListener("message", async ({ data }) => {
+  if (data.type === "ocr-raster-result") {
+    const waiter = rasterWaiters.get(data.number);
+    rasterWaiters.delete(data.number);
+    if (data.error) waiter?.reject(new Error(data.error));
+    else waiter?.resolve(data.raster);
+    return;
+  }
   try {
     const result = { type: "done" };
     switch (data.type) {
@@ -131,10 +146,16 @@ self.addEventListener("message", async ({ data }) => {
       case "arrange": sendFile(await exportArranged(data, report)); break;
       case "split": await exportSplit(data, report, sendFile); break;
       case "merge": sendFile(await exportMerged(data, report)); break;
+      case "ocr-export": {
+        const { exportSearchablePdf, SearchableError } = await import("./ocr/searchable.js");
+        try { result.output = await exportSearchablePdf(data, { requestRaster, report }); }
+        catch (error) { throw new Error(error instanceof SearchableError ? error.message : pdfError(error, "PDF yang dapat dicari gagal dibuat dari dokumen ini.")); }
+        break;
+      }
       default: throw new Error();
     }
     self.postMessage(result);
   } catch (error) {
-    self.postMessage({ type: "error", message: pdfError(error) });
+    self.postMessage({ type: "error", message: data.type === "ocr-export" ? error.message : pdfError(error) });
   }
 });

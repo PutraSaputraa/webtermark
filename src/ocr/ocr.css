@@ -1,0 +1,119 @@
+.ocr-workspace { align-items: start; }
+.ocr-workspace :is(input[type="search"], textarea) {
+  width: 100%; min-width: 0; padding: .53rem .65rem; border: 1px solid #dadce8; border-radius: .5rem;
+  background: #fff; color: var(--text); font: inherit;
+}
+
+.ocr-file-hint { margin-top: .42rem; }
+.ocr-privacy { margin-top: .6rem; }
+.ocr-more { justify-content: space-between; padding: .54rem; }
+.ocr-files { display: grid; gap: .38rem; max-height: 24rem; overflow-y: auto; }
+.ocr-files:not(:empty) { margin-top: .56rem; }
+.ocr-file-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .35rem;
+  min-width: 0; padding: .4rem; border: 1px solid #e8e4f1; border-radius: .64rem; background: #fcfbff;
+}
+.ocr-file-row:has([aria-current="true"]) { border-color: #b4a3ed; background: #f6f1ff; }
+.ocr-file-row > input, .ocr-check input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
+.ocr-file-open { display: flex; align-items: center; gap: .43rem; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.ocr-file-open .file-labels { flex: 1; }
+.ocr-file-thumb { flex: 0 0 2.45rem; width: 2.45rem; height: 2.85rem; border-radius: .3rem; background: #ece7f8; }
+.ocr-file-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .2rem; }
+.ocr-file-row > .inline-message { grid-column: 1 / -1; margin: 0; font-size: .8125rem; }
+.status-pill { width: fit-content; padding: .1rem .38rem; border-radius: .32rem; background: #eee9fa; color: #5037a0; font-size: .76rem; font-weight: 730; }
+.status-pill[data-state="done"] { background: #e3f1ed; color: #245a50; }
+.status-pill:is([data-state="partial"], [data-state="canceled"]) { background: #fff2d9; color: #6a4819; }
+.status-pill[data-state="failed"] { background: #f9e6e9; color: #832633; }
+
+.ocr-setting-row, .ocr-check-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .48rem .6rem; }
+.ocr-settings { padding-bottom: .8rem; }
+.ocr-settings [data-preset-hint] { margin-top: -.55rem; }
+.ocr-disclosure, .ocr-page-picker { min-width: 0; border: 1px solid #e6e1f0; border-radius: .6rem; background: #faf8fe; }
+.ocr-disclosure summary, .ocr-page-picker summary { padding: .63rem .7rem; color: #4a3a63; font-size: .9rem; font-weight: 720; cursor: pointer; }
+.ocr-disclosure[open] summary, .ocr-page-picker[open] summary { border-bottom: 1px solid #eee8f7; }
+.ocr-advanced-options, .ocr-export-settings { display: grid; gap: .4rem; padding: .55rem .7rem .68rem; min-width: 0; }
+.ocr-check { display: flex; align-items: flex-start; gap: .44rem; min-height: 1.75rem; color: #4b405c; font-size: .85rem; line-height: 1.4; }
+.ocr-check input { margin-top: .06rem; }
+.ocr-advanced-options .field { max-width: 10rem; }
+.ocr-process { display: grid; gap: .5rem; }
+.ocr-process .status-text { min-height: 1.2rem; }
+.ocr-process progress + progress { height: .34rem; accent-color: #a78bec; }
+
+.ocr-tabs { display: flex; gap: .3rem; margin: 0 0 .65rem; padding: .24rem; border: 1px solid #ebe6f4; border-radius: .65rem; background: #f6f3fb; }
+.ocr-tabs button {
+  flex: 1; padding: .45rem .33rem; min-width: 0; min-height: 2.47rem; border: 1px solid transparent;
+  border-radius: .47rem; background: transparent; color: #5d536e; font-size: .88rem; font-weight: 710;
+}
+.ocr-tabs button[aria-selected="true"] { border-color: #e3d9fa; background: #fff; color: #4f36bd; box-shadow: 0 1px 2px #27203d0f; }
+.ocr-tabs button:hover { color: var(--accent); }
+.ocr-preview-toolbar { justify-content: space-between; margin-bottom: .45rem; }
+.ocr-preview-toolbar .button { min-height: 2rem; padding-inline: .47rem; font-size: .8125rem; }
+.ocr-preview-toolbar .button[aria-pressed="true"] { background: var(--accent-soft); color: #4f36bd; border-color: #dcd0f8; }
+.ocr-preview-toolbar output { min-width: 2.4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.ocr-stage {
+  display: grid; min-width: 0; height: clamp(15rem, 45vh, 24rem); overflow: auto; padding: .65rem; justify-items: safe center; align-items: safe center;
+  border: 1px solid #e6e3f2; border-radius: .68rem;
+  background: radial-gradient(circle, #c9c3dd 1px, transparent 1.15px) 4px 4px / 1rem 1rem, #f0eef8;
+}
+.ocr-paper { position: relative; flex: none; margin: auto; background: #fff; box-shadow: 0 3px 12px #44385a2b; }
+.ocr-paper.has-regions { cursor: crosshair; }
+.ocr-page-image, .ocr-page-image canvas, .ocr-page-image img { display: block; width: 100%; height: 100%; }
+.ocr-page-highlight { position: absolute; inset: 0; background: #e5b34c90; pointer-events: none; }
+.ocr-stage .preview-status { text-align: center; }
+.ocr-page-picker { margin-top: .64rem; }
+.ocr-page-picker > div { padding: .55rem; }
+.ocr-page-picker .page-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ocr-page-picker .thumbnail-image { height: clamp(5rem, 8vw, 6.5rem); }
+.ocr-fullscreen { width: calc(100vw - 1.5rem); max-width: 80rem; }
+.ocr-fullscreen-body { padding: 0 .9rem .9rem; }
+.ocr-fullscreen .ocr-stage { height: calc(100dvh - 9rem); }
+
+.ocr-result-meta { margin-bottom: .45rem; }
+.ocr-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; margin-bottom: .48rem; }
+.ocr-text-toolbar { margin-bottom: .45rem; }
+.ocr-compact-field { display: inline-flex; align-items: center; gap: .28rem; color: #4c425e; font-size: .83rem; }
+.ocr-compact-field select { width: auto; min-height: 2.12rem; min-width: 3.6rem; }
+.ocr-textarea { min-height: 15rem; resize: vertical; line-height: 1.6; }
+.ocr-copy-actions { margin-top: .56rem; }
+.ocr-comparison { display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr); }
+.ocr-comparison h3 { margin: 0 0 .42rem; color: #433756; font-size: .9rem; }
+.ocr-comparison .ocr-stage { height: 16rem; }
+.ocr-comparison .ocr-preview-toolbar .toolbar-actions { flex-wrap: wrap; }
+.ocr-comparison .ocr-preview-toolbar .button { padding-inline: .36rem; }
+.ocr-review-panel { min-width: 0; }
+.ocr-confidence-toolbar { display: grid; gap: .2rem; justify-items: start; }
+.ocr-confidence-toolbar .button { min-height: 2.05rem; font-size: .8125rem; }
+.ocr-review-panel .field-hint { margin-block: .4rem; }
+.ocr-words { display: block; max-height: 19rem; overflow: auto; margin-block: .48rem; border: 1px solid #e9e4ef; border-radius: .52rem; padding: .38rem; }
+.ocr-words:empty { display: none; }
+.ocr-word { min-height: 1.65rem; margin: .17rem .14rem; padding: .14rem .28rem; border: 1px solid transparent; border-radius: .28rem; background: #f4f0fa; color: var(--text); font-size: .84rem; overflow-wrap: anywhere; }
+.ocr-word[data-confidence="medium"] { background: #fff0c8; }
+.ocr-word[data-confidence="low"] { background: #fbe4e8; }
+.ocr-word[data-confidence="low"]::after { content: " !"; color: #842734; font-weight: 800; }
+.ocr-word[aria-pressed="true"] { border-color: #7557df; outline: 1px solid #7557df; }
+.ocr-word-editor { padding: .48rem; border: 1px solid #e6dff3; border-radius: .52rem; background: #faf7ff; }
+
+.ocr-summary-panel .ocr-completion { margin: 0 0 .55rem; color: #49366b; font-weight: 740; }
+.ocr-metrics { margin-bottom: .58rem; }
+.ocr-exports-body { display: grid; gap: .57rem; }
+.ocr-exports-body .information-note, .ocr-exports-body .inline-message { margin: 0; }
+.ocr-exports-body .tool-transfers { margin: .15rem 0 0; }
+.ocr-exports-body [data-new] { justify-self: start; }
+
+@media (max-width: 72rem) { .ocr-comparison { grid-template-columns: 1fr; } }
+@media (max-width: 33rem) {
+  .ocr-file-thumb { height: 2.65rem; }
+  .ocr-advanced-options, .ocr-export-settings { padding-inline: .55rem; }
+  .ocr-page-picker .page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ocr-stage { height: 16rem; }
+  .ocr-export-actions > :is(a, button) { width: 100%; }
+  .ocr-zip-controls .ocr-compact-field { max-width: 100%; }
+  .ocr-workspace-heading { flex-wrap: wrap; }
+  .ocr-search button { padding-inline: .42rem; }
+}
+
+@media (pointer: coarse) {
+  .ocr-file-actions .icon-button, .ocr-preview-toolbar .icon-button { min-height: 2.2rem; min-width: 2.2rem; }
+  .ocr-word { min-height: 2rem; }
+  .ocr-check { min-height: 2rem; }
+}

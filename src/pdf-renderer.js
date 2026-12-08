@@ -43,7 +43,7 @@ export function createPdfSession(file) {
 
   return {
     ready,
-    async render(number, rotation, pixels, signal) {
+    async render(number, rotation, pixels, signal, { annotationMode } = {}) {
       const pdf = await ready();
       if (closed || signal?.aborted) throw aborted();
       const page = await pdf.getPage(number);
@@ -57,12 +57,12 @@ export function createPdfSession(file) {
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.ceil(viewport.width));
       canvas.height = Math.max(1, Math.ceil(viewport.height));
-      const task = page.render({ canvas, viewport });
+      const task = page.render({ canvas, viewport, annotationMode });
       const cancel = () => task.cancel();
       try {
         signal?.addEventListener("abort", cancel, { once: true });
         await task.promise;
-        return { canvas, dimensions };
+        return { canvas, dimensions, viewport };
       } catch (error) {
         canvas.width = canvas.height = 0;
         throw error;

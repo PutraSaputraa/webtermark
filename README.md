@@ -1,6 +1,6 @@
 # Webtermark
 
-Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Arrange, Split, atau Merge dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
+Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Arrange, Split, Merge, atau OCR dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
 
 ## Jalankan di komputer
 
@@ -13,7 +13,7 @@ npm start
 
 Buka alamat lokal yang dicetak di terminal. Jalankan `npm run build` untuk menyiapkan folder `dist/` bagi hosting statis.
 
-Jalankan `npm test` untuk menguji pengolahan urutan halaman, rotasi, pemisahan, dan penggabungan PDF.
+Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build statis menyertakan rute `/ocr`, worker, WebAssembly, model Indonesia dan Inggris, serta font ekspor. Netlify dapat menerbitkan folder `dist/` dengan konfigurasi proyek yang ada.
 
 ## Gunakan editor
 
@@ -30,3 +30,13 @@ Jalankan `npm test` untuk menguji pengolahan urutan halaman, rotasi, pemisahan, 
 - **Lanjutkan dengan alat lainnya** menyalurkan hasil yang dipilih ke alat berikutnya dalam tab yang sama.
 
 PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge memerlukan PDF tanpa formulir interaktif atau tanda tangan digital. Hasil ketiga alat menyalin halaman, dan pengaturan tingkat dokumen yang terdeteksi ditampilkan sebagai catatan sebelum pemrosesan. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.
+
+## Gunakan OCR
+
+1. Masukkan satu atau beberapa PDF, JPG, JPEG, PNG, atau WebP. Pilih mode, bahasa, kualitas, dan rentang halaman. Mode Otomatis mendeteksi teks digital dan scan per halaman. Pilih Ekstrak Teks Digital untuk membaca lapisan teks yang sudah ada.
+2. Jalankan OCR dan periksa hasil melalui Hasil Teks atau Perbandingan. Suntingan bebas berlaku untuk TXT. Koreksi kata di Perbandingan mempertahankan posisi pada lapisan pencarian PDF.
+3. Unduh TXT atau Searchable PDF, satukan hasil dalam ZIP, atau kirim PDF ke alat lain di tab yang sama. Ekspor PDF menyertakan halaman asli secara default. Paksa OCR pada halaman yang sudah memiliki lapisan teks memerlukan pilihan rekonstruksi gambar agar ekspor dapat mengganti lapisan tersebut.
+
+Dokumen dan hasil diproses di browser. Worker mengambil model bahasa dari host Webtermark dan browser dapat menyimpan model untuk pemakaian ulang. Dokumen yang diunduh tersimpan di lokasi pilihan pengguna. Pembukaan aplikasi dan pemuatan aset awal membutuhkan koneksi ke host.
+
+OCR ditujukan untuk teks cetak Indonesia dan Inggris. Scan buram, tulisan tangan, tabel, dan kolom kompleks perlu ditinjau. Lapisan OCR PDF mendukung aksara Latin yang tersedia di font ekspor. PDF bersandi harus dibuka kuncinya terlebih dahulu. Formulir XFA dinamis dan rekonstruksi PDF berformulir interaktif belum didukung. Perubahan isi PDF dapat membatalkan tanda tangan digital.
