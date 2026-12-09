@@ -220,11 +220,14 @@ input[aria-invalid="true"] { border-color: #b44d58; }
 @media (max-width: 67rem) { .arrange-grid .page-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 58rem) { .split-grid .page-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-@media (max-width: 52rem) {
+@media (max-width: 60rem) {
   :root { --header-offset: 6.25rem; }
   .header-inner { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; gap: .28rem .5rem; padding-block: .52rem .26rem; }
   .tool-nav { order: 1; grid-column: 1 / -1; overflow-x: auto; scrollbar-width: thin; padding: .12rem 0 .2rem; }
   .tool-nav a { min-height: 2.35rem; padding-inline: .65rem; }
+}
+
+@media (max-width: 52rem) {
   .tool-stack { gap: .85rem; }
   .arrange-grid .page-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .export-row { grid-template-columns: 1fr; }

@@ -146,6 +146,21 @@ self.addEventListener("message", async ({ data }) => {
       case "arrange": sendFile(await exportArranged(data, report)); break;
       case "split": await exportSplit(data, report, sendFile); break;
       case "merge": sendFile(await exportMerged(data, report)); break;
+      case "editor-text": {
+        const { inspectNativeText } = await import("./edit-pdf/native.js");
+        result.items = await inspectNativeText(data);
+        break;
+      }
+      case "editor-replace": {
+        const { replaceNativeText } = await import("./edit-pdf/native.js");
+        result.blob = await replaceNativeText(data);
+        break;
+      }
+      case "editor-export": {
+        const { exportEditedPdf } = await import("./edit-pdf/export.js");
+        result.output = await exportEditedPdf(data);
+        break;
+      }
       case "ocr-export": {
         const { exportSearchablePdf, SearchableError } = await import("./ocr/searchable.js");
         try { result.output = await exportSearchablePdf(data, { requestRaster, report }); }
@@ -159,6 +174,6 @@ self.addEventListener("message", async ({ data }) => {
     }
     self.postMessage(result);
   } catch (error) {
-    self.postMessage({ type: "error", message: data.type === "ocr-export" ? error.message : pdfError(error) });
+    self.postMessage({ type: "error", message: data.type === "ocr-export" || data.type.startsWith("editor-") ? error.message : pdfError(error) });
   }
 });

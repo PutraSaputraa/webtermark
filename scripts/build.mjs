@@ -21,6 +21,10 @@ const vendorFiles = {
   iccs: "pdfjs-dist/iccs",
   standard_fonts: "pdfjs-dist/standard_fonts",
   wasm: "pdfjs-dist/wasm",
+  "pdfium/index.js": "@embedpdf/pdfium/dist/index.browser.js",
+  "pdfium/pdfium.wasm": "@embedpdf/pdfium/dist/pdfium.wasm",
+  "pdfium/LICENSE": "@embedpdf/pdfium/LICENSE",
+  "pdfium/LICENSE.pdfium": "@embedpdf/pdfium/LICENSE.pdfium",
 };
 
 async function copyOcrAssets() {
@@ -97,7 +101,7 @@ async function writeSample() {
 }
 
 await cp(source, output, { recursive: true });
-await mkdir(new URL("vendor/", output), { recursive: true });
+await mkdir(new URL("vendor/pdfium/", output), { recursive: true });
 const appHtml = await readFile(new URL("index.html", source), "utf8");
 await Promise.all([
   writeSample(),

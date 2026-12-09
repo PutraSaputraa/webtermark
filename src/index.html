@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Beri watermark, atur halaman, pisahkan, gabungkan, atau ekstrak teks dari dokumen langsung di browser.">
+    <meta name="description" content="Edit PDF, isi formulir, beri watermark, atur halaman, atau ekstrak teks langsung di browser.">
     <meta name="theme-color" content="#f7f8fc">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Webtermark | Watermark PDF Massal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/toolkit.css">
+    <link rel="stylesheet" href="/edit-pdf/edit.css">
     <script type="module" src="/toolkit.js"></script>
   </head>
   <body>
@@ -21,6 +22,7 @@
         </a>
         <nav class="tool-nav" aria-label="Alat PDF">
           <a href="/" data-tool="watermark"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#stamp"></use></svg>Watermark</a>
+          <a href="/edit-pdf" data-tool="edit"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#text"></use></svg>Edit PDF</a>
           <a href="/arrange" data-tool="arrange"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#grid"></use></svg>Arrange</a>
           <a href="/split" data-tool="split"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#scissors"></use></svg>Split</a>
           <a href="/merge" data-tool="merge"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#files"></use></svg>Merge</a>
@@ -264,6 +266,7 @@
         </div>
       </div>
       </div>
+      <div data-view="edit" hidden><p class="status-text navigation-status" role="status">Memuat editor PDF…</p></div>
       <div data-view="arrange" hidden></div>
       <div data-view="split" hidden></div>
       <div data-view="merge" hidden></div>

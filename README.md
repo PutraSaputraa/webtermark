@@ -1,6 +1,6 @@
 # Webtermark
 
-Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Arrange, Split, Merge, atau OCR dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
+Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Edit PDF, Arrange, Split, Merge, atau OCR dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
 
 ## Jalankan di komputer
 
@@ -21,6 +21,13 @@ Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build
 2. Atur teks atau logo PNG/JPG. Pratinjau bisa berpindah antarfile dan halaman. Seret watermark untuk memindahkannya, lalu gunakan pegangan untuk mengubah ukuran dan rotasi. Klik ganda pada watermark teks untuk mengedit tulisannya.
 3. Pilih semua halaman, halaman pertama, halaman terakhir, atau sebuah rentang. Rentang `1, 3-5, 8-` mencakup halaman 1, 3 sampai 5, dan halaman 8 hingga akhir pada setiap PDF.
 4. Terapkan watermark, lalu unduh hasil sebagai PDF atau ZIP. File yang gagal diproses muncul di daftar hasil dengan alasan kegagalannya.
+
+## Gunakan Edit PDF
+
+1. Buka **Edit PDF** dan pilih satu PDF. Untuk formulir interaktif, klik field pada pratinjau dan isi langsung. Pilihan, radio, dan kotak centang dapat diisi di halaman.
+2. Untuk formulir cetak atau scan, pilih **Tambah teks**, klik posisi di halaman, lalu isi teks dan atur ukuran hurufnya.
+3. Pilih **Ubah teks** untuk mengganti atau menghapus potongan teks digital. Penggantian mengikuti posisi dan ruang yang tersedia pada potongan yang dipilih. Dari tab Perbandingan di OCR, tombol **Buka Edit PDF** membuka dokumen digital di editor.
+4. Pilih **Unduh PDF** untuk menyimpan salinan. Field formulir yang diisi tetap interaktif, dan teks tambahan serta teks digital pengganti dapat dipilih di PDF hasil.
 
 ## Gunakan Arrange, Split, dan Merge
 

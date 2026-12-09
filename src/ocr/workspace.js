@@ -57,6 +57,7 @@ export function mountWorkspace(root, callbacks) {
     <div role="tabpanel" tabindex="0" id="ocr-page-tab-2" aria-labelledby="ocr-tab-2" hidden>
       <div class="ocr-visual-controls" data-visual-controls hidden>
         <button type="button" class="button secondary" data-visual-mode aria-pressed="false">${glyph("text")} Edit Tampilan PDF</button>
+        <button type="button" class="button secondary" data-open-editor hidden>${glyph("text")} Buka Edit PDF</button>
         <p class="field-hint" data-visual-hint hidden></p>
         <p class="status-text" role="status" data-visual-review hidden></p>
       </div>
@@ -97,6 +98,7 @@ export function mountWorkspace(root, callbacks) {
   const wordInput = at("#ocr-word");
   const words = at("[data-words]");
   const visualToggle = at("[data-visual-mode]");
+  const openEditor = at("[data-open-editor]");
   const wordMessage = at("[data-word-message]");
   const saveWord = at("[data-save-word]");
   const resetWord = at("[data-reset-word]");
@@ -249,11 +251,16 @@ export function mountWorkspace(root, callbacks) {
 
     if (tab === 1) renderText();
     if (tab === 2) {
+      const digital = record?.type === "digital" || record?.type === "mixed";
       at("[data-visual-controls]").hidden = entry?.format !== "pdf";
       visualToggle.disabled = current.busy || !eligible;
+      visualToggle.hidden = digital;
+      openEditor.hidden = !digital;
+      openEditor.disabled = current.busy;
       visualToggle.setAttribute("aria-pressed", String(visual));
       at("[data-compare-title]").textContent = visual ? "Pratinjau perubahan" : "Dokumen asli";
-      setMessage(at("[data-visual-hint]"), visual ? "Pilih kata di pratinjau, lalu masukkan teks pengganti." :
+      setMessage(at("[data-visual-hint]"), digital ? "Buka editor untuk mengganti teks digital atau mengisi formulir." :
+        visual ? "Pilih kata di pratinjau, lalu masukkan teks pengganti." :
         eligible ? "" : "Edit tampilan tersedia pada halaman scan yang telah diproses dengan OCR.");
       setMessage(at("[data-visual-review]"), record?.visualReview ?
         `OCR ulang melepas ${record.visualReview} perubahan tampilan karena kata sasaran tidak lagi cocok.` : "");
@@ -355,6 +362,7 @@ export function mountWorkspace(root, callbacks) {
   search.addEventListener("keydown", event => { if (event.key === "Enter") searchNext(); });
   confidence.addEventListener("change", renderWords);
   low.addEventListener("change", renderWords);
+  openEditor.addEventListener("click", () => callbacks.onOpenEditor());
   visualToggle.addEventListener("click", () => {
     visualMode = !visualMode;
     const word = result()?.words[selectedWord];

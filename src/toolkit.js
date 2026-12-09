@@ -16,19 +16,23 @@ const mounts = {
 };
 const controllers = new Map();
 const positions = new Map();
+const loading = new Map();
 const notice = document.querySelector(".navigation-status");
 let current;
 let transferring = false;
-let loadingOcr;
+
+const lazyMounts = {
+  ocr: () => import("./ocr/ui.js").then(({ mountOcr }) => mountOcr(views.ocr, transfer)),
+  edit: () => import("./edit-pdf/ui.js").then(({ mountEditor }) => mountEditor(views.edit)),
+};
 
 function controller(tool) {
-  if (tool === "ocr" && !controllers.has(tool)) {
-    loadingOcr ??= import("./ocr/ui.js").then(async ({ mountOcr }) => {
-      const editor = await mountOcr(views.ocr, transfer);
+  if (lazyMounts[tool] && !controllers.has(tool)) {
+    if (!loading.has(tool)) loading.set(tool, lazyMounts[tool]().then(editor => {
       controllers.set(tool, editor);
       return editor;
-    });
-    return loadingOcr;
+    }));
+    return loading.get(tool);
   }
   if (!controllers.has(tool)) controllers.set(tool, mounts[tool]());
   return controllers.get(tool);
@@ -72,7 +76,7 @@ function showTool(tool, { push = false, focus = true, restore = false } = {}) {
   const editor = controller(tool);
   if (editor instanceof Promise) {
     void editor.then(activate, () => {
-      view.textContent = "Editor OCR gagal dimuat. Muat ulang halaman untuk mencoba lagi.";
+      view.textContent = `Alat ${toolRoutes[tool].label} gagal dimuat. Muat ulang halaman untuk mencoba lagi.`;
       view.setAttribute("role", "alert");
     });
   } else activate(editor);
@@ -82,7 +86,7 @@ async function transfer(target, outputs) {
   if (transferring || !outputs.length) return;
   transferring = true;
   try {
-    const single = target === "arrange" || target === "split";
+    const single = target === "edit" || target === "arrange" || target === "split";
     let selected = outputs;
     if (single && outputs.length > 1) {
       const choice = await chooseOutput(outputs);
