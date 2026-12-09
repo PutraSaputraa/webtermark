@@ -8,6 +8,7 @@ import { exportSearchablePdf } from "../dist/ocr/searchable.js";
 import { exportArranged, exportMerged, exportSplit } from "../dist/pdf-edit.js";
 import { compose, invert, normalizedPdfMap, recognitionGeometry, rotateImage, transformPoint } from "../src/ocr/geometry.js";
 import { choosePages, documentText, recognitionStats, uniqueNames } from "../src/ocr/model.js";
+import { planVisualEdit, retainVisualEdits } from "../src/ocr/visual-edit.js";
 
 const fontBytes = await readFile(new URL(ocrAsset("NotoSans-Regular.ttf")));
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGP8//8/AwwwwVl4OQCWbgMF7ZjH1AAAAABJRU5ErkJggg==", "base64");
@@ -105,6 +106,90 @@ test("force mode requires reconstruction and exported text replaces the old text
     const text = await pageText(pdf, 1);
     assert.match(text, /Baru/);
     assert.doesNotMatch(text, /Old embedded text/);
+  });
+});
+
+test("visual edits survive OCR reruns only when the target text and geometry still match", () => {
+  const entry = { format: "pdf" };
+  const target = { ...word("12/08/2025"), quad: [[.2, .26], [.45, .26], [.45, .32], [.2, .32]] };
+  const visualEdit = { text: "13/08/2025" };
+  const previous = { words: [{ ...target, visualEdit }] };
+  const next = { type: "scan", method: "ocr", words: [word("Halaman"), structuredClone(target)] };
+  assert.equal(retainVisualEdits(entry, previous, next), 0);
+  assert.deepEqual(next.words[1].visualEdit, visualEdit);
+
+  const shifted = { ...next, words: [{ ...target, quad: target.quad.map(([x, y]) => [x, y + .04]) }] };
+  assert.equal(retainVisualEdits(entry, previous, shifted), 1);
+  assert.equal(shifted.words[0].visualEdit, undefined);
+  assert.equal(retainVisualEdits(entry, previous, { ...next, type: "digital" }), 1);
+});
+
+test("a date fits its scan area while a longer replacement and a crossing rule are rejected", async () => {
+  const sample = new Blob([await readFile(new URL("../dist/sample.pdf", import.meta.url))]);
+  await readPdf(sample, pdf => {
+    const { canvas, context } = pdf.canvasFactory.create(500, 220);
+    context.fillStyle = "#f8f4eb";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#292523";
+    context.font = "40px Arial, sans-serif";
+    const text = "12/08/2025";
+    const [x, y] = [80, 100];
+    const metrics = context.measureText(text);
+    context.fillText(text, x, y);
+    const left = x - metrics.actualBoundingBoxLeft;
+    const right = x + metrics.actualBoundingBoxRight;
+    const top = y - metrics.actualBoundingBoxAscent;
+    const bottom = y + metrics.actualBoundingBoxDescent;
+    const normalized = ([px, py]) => [px / canvas.width, py / canvas.height];
+    const target = { text, kind: "ocr", quad: [[left, top], [right, top], [right, bottom], [left, bottom]].map(normalized),
+      baseline: [[left, y], [right, y], [left, top]].map(normalized) };
+    const edit = value => planVisualEdit(canvas, target, value, [target]);
+    assert.equal(edit("13/08/2025").text, "13/08/2025");
+    assert.throws(() => edit("13/08/2025-PANJANG"), /terlalu panjang/);
+    context.fillRect(130, 40, 3, 105);
+    assert.throws(() => edit("13/08/2025"), /bertumpuk/);
+  });
+});
+
+test("visual export reconstructs the edited scan, keeps its rotated crop, and searches the visible replacement once", async () => {
+  const source = await PDFDocument.create();
+  source.addPage([320, 480]).drawText("Dokumen digital", { x: 40, y: 120 });
+  const scan = source.addPage([660, 530]);
+  scan.setCropBox(39, 28, 590, 453);
+  scan.setRotation(degrees(270));
+  const image = await source.embedPng(pixel);
+  scan.drawImage(image, { x: 39, y: 28, width: 590, height: 453 });
+  source.addPage([320, 480]).drawImage(image, { x: 0, y: 0, width: 320, height: 480 });
+  const file = new File([await source.save()], "arsip.pdf", { type: "application/pdf" });
+  const [view, otherView] = await readPdf(file, async pdf => Promise.all([2, 3].map(async number => (await pdf.getPage(number)).getViewport({ scale: 1 }))));
+  const finalBaseline = [[.21, .31], [.44, .31], [.21, .26]];
+  const target = { ...word("12/08/2025", "12/08/2026"), visualEdit: { text: "13/08/2025", baseline: finalBaseline } };
+  const records = [
+    { number: 2, toPdf: normalizedPdfMap(view), words: [target] },
+    { number: 3, toPdf: normalizedPdfMap(otherView), words: [word("TeksScanLain")] },
+  ];
+  const data = { entry: { file, format: "pdf" }, records, included: [1, 2, 3] };
+  const drawn = [];
+  const output = await exportSearchablePdf({ ...data, visual: true }, { fontBytes, requestRaster(number) { drawn.push(number); return raster(); } });
+  assert.equal(output.name, "arsip-edited.pdf");
+  assert.deepEqual(drawn, [2]);
+  assert.deepEqual(output.checks, [{ number: 2, words: ["13/08/2025"] }]);
+  await readPdf(output.blob, async pdf => {
+    assert.equal(pdf.numPages, 3);
+    assert.match(await pageText(pdf, 1), /Dokumen digital/);
+    assert.equal(await pageText(pdf, 2), "13/08/2025");
+    assert.equal(await pageText(pdf, 3), "");
+    const page = await pdf.getPage(2);
+    assert.deepEqual(page.getViewport({ scale: 1 }).transform, view.transform);
+    const [item] = (await page.getTextContent()).items;
+    const expected = transformPoint(normalizedPdfMap(view), finalBaseline[0]);
+    assert.ok(Math.hypot(item.transform[4] - expected[0], item.transform[5] - expected[1]) < 1);
+  });
+
+  const ordinary = await exportSearchablePdf(data, { fontBytes });
+  await readPdf(ordinary.blob, async pdf => {
+    assert.equal(await pageText(pdf, 2), "12/08/2026");
+    assert.equal(await pageText(pdf, 3), "TeksScanLain");
   });
 });
 

@@ -37,6 +37,8 @@ PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge m
 2. Jalankan OCR dan periksa hasil melalui Hasil Teks atau Perbandingan. Suntingan bebas berlaku untuk TXT. Koreksi kata di Perbandingan mempertahankan posisi pada lapisan pencarian PDF.
 3. Unduh TXT atau Searchable PDF, satukan hasil dalam ZIP, atau kirim PDF ke alat lain di tab yang sama. Ekspor PDF menyertakan halaman asli secara default. Paksa OCR pada halaman yang sudah memiliki lapisan teks memerlukan pilihan rekonstruksi gambar agar ekspor dapat mengganti lapisan tersebut.
 
+Untuk mengganti tulisan yang terlihat pada halaman PDF scan berlatar polos, aktifkan **Edit Tampilan PDF** di tab **Perbandingan**. Pilih kata, terapkan teks pengganti, lalu pilih **Unduh PDF dengan Perubahan** di panel ekspor. PDF hasil menyertakan semua halaman, dan teks pengganti dapat dicari dan disalin.
+
 Dokumen dan hasil diproses di browser. Worker mengambil model bahasa dari host Webtermark dan browser dapat menyimpan model untuk pemakaian ulang. Dokumen yang diunduh tersimpan di lokasi pilihan pengguna. Pembukaan aplikasi dan pemuatan aset awal membutuhkan koneksi ke host.
 
 OCR ditujukan untuk teks cetak Indonesia dan Inggris. Scan buram, tulisan tangan, tabel, dan kolom kompleks perlu ditinjau. Lapisan OCR PDF mendukung aksara Latin yang tersedia di font ekspor. PDF bersandi harus dibuka kuncinya terlebih dahulu. Formulir XFA dinamis dan rekonstruksi PDF berformulir interaktif belum didukung. Perubahan isi PDF dapat membatalkan tanda tangan digital.

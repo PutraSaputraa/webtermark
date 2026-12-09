@@ -2,6 +2,7 @@ import { createPdfSession } from "../pdf-renderer.js";
 import { runPdfWorker } from "../tool-ui.js";
 import { renderOriginal } from "./documents.js";
 import { documentText, orderedResults, sourceStem, uniqueNames } from "./model.js";
+import { drawVisualEdits } from "./visual-edit.js";
 
 const fold = text => text.normalize("NFC").replace(/\s+/gu, "").toLocaleLowerCase("id-ID");
 
@@ -38,7 +39,7 @@ export async function createSearchable(entry, included, options, signal, onProgr
         const { words, forceRaster, toPdf } = result;
         return { number, words, forceRaster, toPdf };
       }),
-      included, reconstruct: options.reconstruct, imageSize: options.imageSize,
+      included, reconstruct: options.reconstruct, imageSize: options.imageSize, visual: options.visual,
     }, {
       signal,
       onUpdate(data, worker) {
@@ -51,6 +52,7 @@ export async function createSearchable(entry, included, options, signal, onProgr
                 session, signal, preset: entry.format === "pdf" ? "precise" : undefined, exportImage: true, omitAnnotations: true,
               });
               canvas = prepared.canvas;
+              if (options.visual) drawVisualEdits(canvas, entry.results.get(data.number).words);
               const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
               if (!blob) throw new Error();
               const downscaled = entry.format !== "pdf" && (canvas.width < entry.width || canvas.height < entry.height);

@@ -2,6 +2,7 @@ import { createPageCard, createPageGrid } from "../page-grid.js";
 import { element, glyph, panelTitle, setMessage } from "../tool-ui.js";
 import { documentText, orderedResults, recognitionStats, resultText } from "./model.js";
 import { createOcrPreview, mountDocumentThumbnail } from "./preview.js";
+import { canEditVisualPage } from "./visual-edit.js";
 
 const tabs = ["Pratinjau", "Hasil Teks", "Perbandingan"];
 const labels = { image: "Gambar", digital: "Digital", scan: "Scan", mixed: "Campuran" };
@@ -54,8 +55,13 @@ export function mountWorkspace(root, callbacks) {
       <p class="status-text" role="status" data-copy-message hidden></p>
     </div>
     <div role="tabpanel" tabindex="0" id="ocr-page-tab-2" aria-labelledby="ocr-tab-2" hidden>
+      <div class="ocr-visual-controls" data-visual-controls hidden>
+        <button type="button" class="button secondary" data-visual-mode aria-pressed="false">${glyph("text")} Edit Tampilan PDF</button>
+        <p class="field-hint" data-visual-hint hidden></p>
+        <p class="status-text" role="status" data-visual-review hidden></p>
+      </div>
       <div class="ocr-comparison">
-        <div><h3>Dokumen asli</h3><div data-compare-preview></div></div>
+        <div><h3 data-compare-title>Dokumen asli</h3><div data-compare-preview></div></div>
         <div class="ocr-review-panel">
           <h3>Tinjau kata hasil OCR</h3>
           <div class="ocr-confidence-toolbar">
@@ -67,7 +73,7 @@ export function mountWorkspace(root, callbacks) {
           <p class="status-text" data-words-empty hidden></p>
           <div class="ocr-words" aria-label="Kata dan keyakinan" data-words></div>
           <div class="ocr-word-editor field" data-word-editor hidden>
-            <label for="ocr-word">Koreksi kata</label>
+            <label for="ocr-word" data-word-label>Koreksi kata</label>
             <input type="text" id="ocr-word" maxlength="150" autocomplete="off">
             <p class="field-hint" data-word-meta></p>
             <div class="toolbar-actions"><button type="button" class="button primary" data-save-word>Simpan kata</button>
@@ -90,12 +96,18 @@ export function mountWorkspace(root, callbacks) {
   const low = at("[data-low]");
   const wordInput = at("#ocr-word");
   const words = at("[data-words]");
+  const visualToggle = at("[data-visual-mode]");
+  const wordMessage = at("[data-word-message]");
+  const saveWord = at("[data-save-word]");
+  const resetWord = at("[data-reset-word]");
   const picker = at(".ocr-page-picker");
   const txtPage = at("[data-txt-page]");
   let current;
   let tab = 0;
   let active = false;
   let selectedWord = -1;
+  let visualMode = false;
+  let displayedRecord;
   let queryKey = "";
   let queryPosition = 0;
   let gridEntry;
@@ -121,6 +133,9 @@ export function mountWorkspace(root, callbacks) {
     const page = current?.entry?.results.get(current.page);
     return page?.error ? null : page;
   }
+
+  const editingVisual = () => visualMode && canEditVisualPage(current?.entry, result());
+  const wordValue = (word, visual) => (visual ? word.visualEdit?.text : undefined) ?? word.edited ?? word.text;
 
   function showTab(index, focus = false) {
     tab = index;
@@ -156,6 +171,7 @@ export function mountWorkspace(root, callbacks) {
   function renderWords() {
     const record = result();
     const items = record?.words ?? [];
+    const visual = editingVisual();
     const rated = items.some(word => word.confidence !== null);
     const uncertain = items.filter(word => word.confidence !== null && word.confidence < 70).length;
     confidence.disabled = !rated;
@@ -169,7 +185,8 @@ export function mountWorkspace(root, callbacks) {
     for (const [index, word] of items.entries()) {
       if (low.checked && rated && !(word.confidence !== null && word.confidence < 70)) continue;
       if (previousLine && previousLine !== word.line) nodes.push(element("br"));
-      const button = element("button", "ocr-word", word.edited ?? word.text);
+      const value = wordValue(word, visual);
+      const button = element("button", "ocr-word", value);
       button.type = "button";
       button.dataset.wordIndex = String(index);
       button.setAttribute("aria-pressed", String(index === selectedWord));
@@ -178,7 +195,7 @@ export function mountWorkspace(root, callbacks) {
         button.dataset.confidence = score < 70 ? "low" : score < 90 ? "medium" : "high";
         const level = score < 70 ? "rendah" : score < 90 ? "sedang" : "tinggi";
         button.title = `Keyakinan ${level} ${score}%`;
-        button.setAttribute("aria-label", `${word.edited ?? word.text}, keyakinan ${level} ${score}%`);
+        button.setAttribute("aria-label", `${value}, keyakinan ${level} ${score}%`);
       }
       nodes.push(button);
       previousLine = word.line;
@@ -189,12 +206,15 @@ export function mountWorkspace(root, callbacks) {
     at("[data-word-editor]").hidden = !word;
     preview.select(word);
     if (!word) return;
-    const text = word.edited ?? word.text;
+    const text = wordValue(word, visual);
     if (document.activeElement !== wordInput) wordInput.value = text;
     wordInput.disabled = current.busy;
-    at("[data-save-word]").disabled = current.busy;
-    at("[data-reset-word]").disabled = current.busy || word.edited === undefined;
-    at("[data-word-meta]").textContent = word.kind === "ocr"
+    at("[data-word-label]").textContent = visual ? "Teks pengganti" : "Koreksi kata";
+    saveWord.textContent = visual ? "Terapkan pada halaman" : "Simpan kata";
+    resetWord.textContent = visual ? "Batalkan perubahan kata" : "Kembalikan kata awal";
+    saveWord.disabled = current.busy;
+    resetWord.disabled = current.busy || (visual ? !word.visualEdit : word.edited === undefined);
+    at("[data-word-meta]").textContent = visual ? `Terbaca oleh OCR sebagai ${word.text}.` : word.kind === "ocr"
       ? `${word.confidence === null ? "" : `Keyakinan mesin ${Math.round(word.confidence)}%. `}Koreksi kata ini dipakai untuk PDF dan TXT yang mengikuti hasil OCR.`
       : "Koreksi kata digital berlaku untuk TXT. Lapisan asli PDF tetap dipakai saat ekspor.";
   }
@@ -204,8 +224,8 @@ export function mountWorkspace(root, callbacks) {
     selectedWord = index;
     const chosen = result().words[index];
     if (fromPreview && low.checked && !(chosen.confidence !== null && chosen.confidence < 70)) low.checked = false;
-    setMessage(at("[data-word-message]"));
-    wordInput.value = chosen.edited ?? chosen.text;
+    setMessage(wordMessage);
+    wordInput.value = wordValue(chosen, editingVisual());
     renderWords();
     const button = words.querySelector(`[data-word-index="${index}"]`);
     if (fromPreview) button?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -219,14 +239,26 @@ export function mountWorkspace(root, callbacks) {
     at("[data-prev]").disabled = !entry || page <= 1;
     at("[data-next]").disabled = !entry || page >= entry.pageCount;
     const record = result();
+    const eligible = canEditVisualPage(entry, record);
+    const visual = visualMode && eligible;
     const hasPreview = (tab === 0 || tab === 2) && entry;
-    if (hasPreview) preview.show(tab === 2 ? compareSlot : previewSlot, { entry, number: page, result: record, options: settings.preprocess, compare: tab === 2 });
+    if (hasPreview) preview.show(tab === 2 ? compareSlot : previewSlot, { entry, number: page, result: record, options: settings.preprocess, compare: tab === 2, visual: tab === 2 && visual });
     else if (tab === 0) preview.show(previewSlot);
     else if (tab === 2) preview.show(compareSlot);
     else preview.hide();
 
     if (tab === 1) renderText();
-    if (tab === 2) renderWords();
+    if (tab === 2) {
+      at("[data-visual-controls]").hidden = entry?.format !== "pdf";
+      visualToggle.disabled = current.busy || !eligible;
+      visualToggle.setAttribute("aria-pressed", String(visual));
+      at("[data-compare-title]").textContent = visual ? "Pratinjau perubahan" : "Dokumen asli";
+      setMessage(at("[data-visual-hint]"), visual ? "Pilih kata di pratinjau, lalu masukkan teks pengganti." :
+        eligible ? "" : "Edit tampilan tersedia pada halaman scan yang telah diproses dengan OCR.");
+      setMessage(at("[data-visual-review]"), record?.visualReview ?
+        `OCR ulang melepas ${record.visualReview} perubahan tampilan karena kata sasaran tidak lagi cocok.` : "");
+      renderWords();
+    }
     picker.hidden = !entry;
     grid.setActive(Boolean(tab === 0 && entry));
     if (entry) {
@@ -323,6 +355,13 @@ export function mountWorkspace(root, callbacks) {
   search.addEventListener("keydown", event => { if (event.key === "Enter") searchNext(); });
   confidence.addEventListener("change", renderWords);
   low.addEventListener("change", renderWords);
+  visualToggle.addEventListener("click", () => {
+    visualMode = !visualMode;
+    const word = result()?.words[selectedWord];
+    if (word) wordInput.value = wordValue(word, visualMode);
+    setMessage(wordMessage);
+    render();
+  });
   words.addEventListener("click", event => {
     const button = event.target.closest("[data-word-index]");
     if (button) selectWord(Number(button.dataset.wordIndex));
@@ -334,22 +373,41 @@ export function mountWorkspace(root, callbacks) {
       if (items[index].confidence !== null && items[index].confidence < 70) { selectWord(index, true); return; }
     }
   });
-  at("[data-save-word]").addEventListener("click", () => {
+  wordInput.addEventListener("keydown", event => { if (event.key === "Enter") saveWord.click(); });
+  saveWord.addEventListener("click", () => {
     const word = result()?.words[selectedWord];
     if (!word || current.busy) return;
     const value = wordInput.value.trim();
+    if (editingVisual()) {
+      try {
+        word.visualEdit = preview.planEdit(word, value);
+      } catch (error) {
+        setMessage(wordMessage, error.message);
+        return;
+      }
+      callbacks.onVisualEdited();
+      setMessage(wordMessage, "Perubahan tampil di pratinjau. Unduh PDF dengan Perubahan di panel ekspor.");
+      return;
+    }
     if (value === word.text) delete word.edited;
     else word.edited = value;
     callbacks.onWordEdited(word);
-    setMessage(at("[data-word-message]"), "Koreksi kata disimpan.");
+    setMessage(wordMessage, "Koreksi kata disimpan.");
   });
-  at("[data-reset-word]").addEventListener("click", () => {
+  resetWord.addEventListener("click", () => {
     const word = result()?.words[selectedWord];
     if (!word || current.busy) return;
+    if (editingVisual()) {
+      delete word.visualEdit;
+      wordInput.value = wordValue(word, true);
+      callbacks.onVisualEdited();
+      setMessage(wordMessage, "Perubahan tampilan kata dibatalkan.");
+      return;
+    }
     delete word.edited;
     wordInput.value = word.text;
     callbacks.onWordEdited(word);
-    setMessage(at("[data-word-message]"), "Kata awal dipulihkan.");
+    setMessage(wordMessage, "Kata awal dipulihkan.");
   });
   txtPage.href = "#";
   txtPage.addEventListener("click", event => callbacks.onTxtPage(event, txtPage));
@@ -357,11 +415,14 @@ export function mountWorkspace(root, callbacks) {
 
   return {
     update(state, followPage = false) {
-      if (state.entry !== current?.entry || state.page !== current?.page) {
+      const record = state.entry?.results.get(state.page);
+      if (state.entry !== current?.entry) visualMode = false;
+      if (state.entry !== current?.entry || state.page !== current?.page || record !== displayedRecord) {
         selectedWord = -1;
         setMessage(at("[data-copy-message]"));
-        setMessage(at("[data-word-message]"));
+        setMessage(wordMessage);
       }
+      displayedRecord = record;
       current = state;
       render();
       if (followPage && state.entry) grid.show(String(state.page));

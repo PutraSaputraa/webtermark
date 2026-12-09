@@ -4,6 +4,7 @@ import { inspectDocument, runOcrQueue } from "./documents.js";
 import { mountExports } from "./exports-ui.js";
 import { choosePages, orderedResults, quality, recognitionStats } from "./model.js";
 import { mountDocumentThumbnail } from "./preview.js";
+import { hasVisualEdits, retainVisualEdits } from "./visual-edit.js";
 import { mountWorkspace } from "./workspace.js";
 
 const fileTypes = ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
@@ -210,13 +211,24 @@ export async function mountOcr(root, onTransfer) {
       } else entry.unsavedText.add(entry.page);
       render();
     },
+    onVisualEdited() {
+      const entry = readyEntry();
+      entry.visualRevision += 1;
+      markVisualChange(entry, entry.page);
+      render();
+    },
     onTxtPage(event, anchor) { exportsUi.downloadPage(event, anchor, readyEntry()?.page); },
   });
 
   function newEntry(file) {
     return { id: String(++nextId), file, state: "loading", pageCount: 0, selected: true, page: 1, picks: new Set(), picksVersion: 0, range: "",
-      results: new Map(), pageTypes: new Map(), failures: new Map(), textRevision: 0, pdfRevision: 0,
-      unexported: new Set(), unsavedText: new Set(), unsavedWords: new Set() };
+      results: new Map(), pageTypes: new Map(), failures: new Map(), textRevision: 0, pdfRevision: 0, visualRevision: 0,
+      unexported: new Set(), unsavedText: new Set(), unsavedWords: new Set(), unsavedVisual: new Set() };
+  }
+
+  function markVisualChange(entry, number) {
+    if ([...entry.results.values()].some(hasVisualEdits)) entry.unsavedVisual.add(number);
+    else entry.unsavedVisual.clear();
   }
 
   async function inspect(entry) {
@@ -251,7 +263,7 @@ export async function mountOcr(root, onTransfer) {
     }
   }
 
-  const hasDraft = entry => entry.unsavedWords.size || entry.unsavedText.size || entry.unexported.size;
+  const hasDraft = entry => entry.unsavedWords.size || entry.unsavedText.size || entry.unsavedVisual.size || entry.unexported.size;
 
   function releaseEntry(entry) {
     cards.get(entry.id)?.dispose();
@@ -411,7 +423,7 @@ export async function mountOcr(root, onTransfer) {
     if (locked() || (blockedModel && !retryModel && modeInput.value !== "digital")) return;
     const tasks = tasksFor(options);
     if (!tasks.length) return;
-    if (tasks.some(({ entry, pages }) => pages.some(number => entry.unsavedText.has(number) || entry.unsavedWords.has(number))) &&
+    if (tasks.some(({ entry, pages }) => pages.some(number => entry.unsavedText.has(number) || entry.unsavedWords.has(number) || entry.unsavedVisual.has(number))) &&
       !await confirmDiscard("Memproses ulang dapat mengganti koreksi pada halaman yang dipilih.", "Mulai OCR")) return;
     blockedModel = "";
     batch = undefined;
@@ -427,11 +439,13 @@ export async function mountOcr(root, onTransfer) {
           if (result.error) entry.failures.set(number, result.error);
           else {
             entry.failures.delete(number);
+            result.visualReview = retainVisualEdits(entry, entry.results.get(number), result);
             entry.results.set(number, result);
             entry.textRevision += 1;
             entry.pdfRevision += 1;
             entry.unsavedText.delete(number);
             entry.unsavedWords.delete(number);
+            if (result.visualReview) markVisualChange(entry, number);
             if (result.originalText) entry.unexported.add(number);
             else entry.unexported.delete(number);
           }

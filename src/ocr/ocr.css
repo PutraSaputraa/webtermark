@@ -58,6 +58,7 @@
 .ocr-paper { position: relative; flex: none; margin: auto; background: #fff; box-shadow: 0 3px 12px #44385a2b; }
 .ocr-paper.has-regions { cursor: crosshair; }
 .ocr-page-image, .ocr-page-image canvas, .ocr-page-image img { display: block; width: 100%; height: 100%; }
+.ocr-page-edits { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ocr-page-highlight { position: absolute; inset: 0; background: #e5b34c90; pointer-events: none; }
 .ocr-stage .preview-status { text-align: center; }
 .ocr-page-picker { margin-top: .64rem; }
@@ -75,6 +76,9 @@
 .ocr-compact-field select { width: auto; min-height: 2.12rem; min-width: 3.6rem; }
 .ocr-textarea { min-height: 15rem; resize: vertical; line-height: 1.6; }
 .ocr-copy-actions { margin-top: .56rem; }
+.ocr-visual-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem; margin-bottom: .65rem; }
+.ocr-visual-controls .button[aria-pressed="true"] { background: var(--accent-soft); color: #4f36bd; border-color: #dcd0f8; }
+.ocr-visual-controls p { margin: 0; }
 .ocr-comparison { display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr); }
 .ocr-comparison h3 { margin: 0 0 .42rem; color: #433756; font-size: .9rem; }
 .ocr-comparison .ocr-stage { height: 16rem; }

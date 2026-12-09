@@ -149,7 +149,10 @@ self.addEventListener("message", async ({ data }) => {
       case "ocr-export": {
         const { exportSearchablePdf, SearchableError } = await import("./ocr/searchable.js");
         try { result.output = await exportSearchablePdf(data, { requestRaster, report }); }
-        catch (error) { throw new Error(error instanceof SearchableError ? error.message : pdfError(error, "PDF yang dapat dicari gagal dibuat dari dokumen ini.")); }
+        catch (error) {
+          const fallback = data.visual ? "PDF dengan perubahan gagal dibuat dari dokumen ini." : "PDF yang dapat dicari gagal dibuat dari dokumen ini.";
+          throw new Error(error instanceof SearchableError ? error.message : pdfError(error, fallback));
+        }
         break;
       }
       default: throw new Error();

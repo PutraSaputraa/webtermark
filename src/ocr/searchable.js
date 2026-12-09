@@ -6,6 +6,7 @@ import {
 import { ocrAsset } from "./assets.js";
 import { transformPoint } from "./geometry.js";
 import { sourceStem } from "./model.js";
+import { hasVisualEdits } from "./visual-edit.js";
 
 export class SearchableError extends Error {}
 const key = value => PDFName.of(value);
@@ -86,7 +87,7 @@ function imageLayout({ width, height }, size) {
   return { dimensions, map: [fittedWidth, 0, 0, -fittedHeight, x, y + fittedHeight] };
 }
 
-function samplesFor(included, results) {
+function samplesFor(included, results, visual) {
   return included.flatMap((sourcePage, index) => {
     const record = results.get(sourcePage);
     if (!record) return [];
@@ -95,18 +96,24 @@ function samplesFor(included, results) {
     const representative = words.map(word => ocr.length ? wordText(word) : word.text)
       .filter(text => /[\p{L}\p{N}]/u.test(text))
       .sort((a, b) => b.length - a.length).slice(0, 3);
-    return representative.length ? [{ number: index + 1, words: representative }] : [];
+    const checked = visual ? [...new Set([...ocr.filter(word => word.visualEdit).map(wordText), ...representative])] : representative;
+    return checked.length ? [{ number: index + 1, words: checked }] : [];
   });
 }
 
-export async function exportSearchablePdf({ entry, records, included, reconstruct = false, imageSize = "image" }, { requestRaster, report = () => {}, fontBytes } = {}) {
+export async function exportSearchablePdf({ entry, records, included, reconstruct = false, imageSize = "image", visual = false }, { requestRaster, report = () => {}, fontBytes } = {}) {
   if (!included.length) throw new SearchableError("Pilih halaman untuk diekspor.");
-  const results = new Map(records.map(record => [record.number, record]));
+  const originalPdf = entry.format === "pdf";
+  const exportRecords = visual ? records.filter(hasVisualEdits).map(record => ({
+    ...record,
+    words: record.words.map(word => word.visualEdit ? { ...word, edited: word.visualEdit.text, baseline: word.visualEdit.baseline } : word),
+  })) : records;
+  if (visual && (!originalPdf || !exportRecords.length)) throw new SearchableError("Terapkan perubahan pada halaman scan sebelum mengunduh PDF.");
+  const results = new Map(exportRecords.map(record => [record.number, record]));
   const used = included.map(number => results.get(number)).filter(Boolean);
   if (!used.some(record => positionedWords(record).length || record.words.some(word => word.kind === "digital" && word.text.trim()))) {
     throw new SearchableError("Halaman yang dipilih belum memiliki teks yang dapat diverifikasi untuk PDF.");
   }
-  const originalPdf = entry.format === "pdf";
   const pdf = originalPdf ? await PDFDocument.load(await entry.file.arrayBuffer(), { updateMetadata: false }) : await PDFDocument.create();
   const features = originalPdf ? documentFeatures(pdf) : {};
   if (features.xfa) throw new SearchableError("Formulir XFA dinamis belum dapat diekspor sebagai PDF yang dapat dicari.");
@@ -114,17 +121,17 @@ export async function exportSearchablePdf({ entry, records, included, reconstruc
     throw new SearchableError("Pilihan halaman ekspor tidak sesuai dengan ukuran PDF.");
   }
   const forced = used.filter(record => record.forceRaster && positionedWords(record).length);
-  if (forced.length && !reconstruct) throw new SearchableError("Paksa OCR menemukan halaman dengan lapisan teks. Aktifkan rekonstruksi gambar pada pengaturan ekspor untuk mengganti lapisan tersebut.");
-  if (forced.length && features.interactive) throw new SearchableError("Rekonstruksi halaman belum bisa digunakan pada PDF yang memiliki formulir interaktif.");
+  if (forced.length && !reconstruct && !visual) throw new SearchableError("Paksa OCR menemukan halaman dengan lapisan teks. Aktifkan rekonstruksi gambar pada pengaturan ekspor untuk mengganti lapisan tersebut.");
+  if ((forced.length || visual) && features.interactive) throw new SearchableError("Rekonstruksi halaman belum bisa digunakan pada PDF yang memiliki formulir interaktif.");
   const addsText = used.some(record => positionedWords(record).length);
   const selectedOnly = originalPdf && included.length !== pdf.getPageCount();
   const modifies = !originalPdf || addsText || selectedOnly;
   const notices = [];
   if (features.signed && modifies) notices.push("Perubahan pada PDF ini dapat membatalkan tanda tangan digital.");
-  if (forced.length) notices.push(`${forced.length} halaman direkonstruksi sebagai gambar. Teks yang baru dikenali tersedia pada lapisan pencarian.`);
+  if (forced.length && !visual) notices.push(`${forced.length} halaman direkonstruksi sebagai gambar. Teks yang baru dikenali tersedia pada lapisan pencarian.`);
   if (selectedOnly) notices.push("Ekspor halaman terpilih dapat memengaruhi penanda dan tautan ke halaman yang dikeluarkan.");
-  const name = `${sourceStem(entry.file.name)}-searchable.pdf`;
-  const checks = samplesFor(included, results);
+  const name = `${sourceStem(entry.file.name)}-${visual ? "edited" : "searchable"}.pdf`;
+  const checks = samplesFor(included, results, visual);
   if (!checks.length) throw new SearchableError("Belum ada kata yang dapat diverifikasi pada lapisan teks PDF.");
   if (!modifies) return { name, pageCount: included.length, blob: entry.file, checks, notices };
 
@@ -144,7 +151,7 @@ export async function exportSearchablePdf({ entry, records, included, reconstruc
       const words = positionedWords(record);
       if (!words.length) continue;
       const page = pdf.getPage(number - 1);
-      if (record.forceRaster) {
+      if (visual || record.forceRaster) {
         const raster = await requestRaster(number);
         page.node.delete(key("Contents"));
         await drawRaster(pdf, page, raster.blob, record.toPdf);

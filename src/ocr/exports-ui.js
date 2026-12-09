@@ -1,6 +1,7 @@
 import { glyph, mountTransfers, panelTitle, setMessage } from "../tool-ui.js";
 import { createSearchable, txtOutput, zipOutputs } from "./export-client.js";
 import { documentText, orderedResults, uniqueNames } from "./model.js";
+import { hasVisualEdits } from "./visual-edit.js";
 
 export function mountExports(host, { getEntry, getEntries, selection, blocked, onState, onNew, onTransfer }) {
   host.innerHTML = `<div class="panel-heading">${panelTitle("download", "Ekspor hasil OCR")}</div>
@@ -10,6 +11,8 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
         <a class="button secondary" href="#" data-txt>${glyph("download")} Unduh TXT</a>
         <button class="button primary" type="button" data-pdf>${glyph("file")} Unduh Searchable PDF</button>
         <a class="button primary" data-pdf-link hidden>${glyph("download")} Unduh Searchable PDF</a>
+        <button class="button primary" type="button" data-visual-pdf hidden>${glyph("file")} Unduh PDF dengan Perubahan</button>
+        <a class="button primary" data-visual-link hidden>${glyph("download")} Unduh PDF dengan Perubahan</a>
       </div>
       <details class="ocr-disclosure">
         <summary>Pengaturan ekspor</summary>
@@ -43,6 +46,8 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
   const txt = at("[data-txt]");
   const pdf = at("[data-pdf]");
   const pdfLink = at("[data-pdf-link]");
+  const visualPdf = at("[data-visual-pdf]");
+  const visualLink = at("[data-visual-link]");
   const zip = at("[data-zip]");
   const zipLink = at("[data-zip-link]");
   const zipKind = at("[data-zip-kind]");
@@ -54,6 +59,7 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
   const controls = [...at(".ocr-export-settings").querySelectorAll("input, select"), zipKind];
   const transfers = mountTransfers(at("[data-transfers]"), "ocr", onTransfer);
   const pdfs = new Map();
+  const visualPdfs = new Map();
   const hrefs = new Map();
   let packed;
   let controller;
@@ -73,7 +79,10 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
   const hasResults = entry => entry?.results.size && orderedResults(entry).length > 0;
   const textReady = entry => hasResults(entry) && documentText(entry, txtSettings()).trim();
   const pdfReady = entry => hasResults(entry) && orderedResults(entry).some(([, result]) => result.words.some(word => (word.edited ?? word.text).trim()));
+  const visualReady = entry => entry?.format === "pdf" && [...entry.results.values()].some(hasVisualEdits);
+  const allPages = entry => Array.from({ length: entry.pageCount }, (_, index) => index + 1);
   const key = (entry, options = pdfSettings()) => JSON.stringify([entry.pdfRevision, options, options.only ? selection(entry).pages : null]);
+  const visualKey = entry => `${entry.pdfRevision}:${entry.visualRevision}`;
   const packKey = () => JSON.stringify([zipKind.value, txtSettings(), getEntries().map(entry => [entry.id, entry.textRevision, key(entry)])]);
 
   function linkTo(anchor, output) {
@@ -124,6 +133,8 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
     const working = blocked() || Boolean(controller);
     const confirmed = entry && pdfs.get(entry.id);
     const cached = confirmed?.key === (entry && key(entry)) ? confirmed?.output : undefined;
+    const edited = entry && visualPdfs.get(entry.id);
+    const cachedVisual = edited?.key === (entry && visualKey(entry)) ? edited?.output : undefined;
     const prepared = packed?.key === packKey() ? packed?.output : undefined;
     const transferable = getEntries().flatMap(file => {
       const ready = pdfs.get(file.id);
@@ -132,6 +143,9 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
     for (const [id, item] of pdfs) {
       if (!getEntries().some(file => file.id === id && item.key === key(file))) pdfs.delete(id);
     }
+    for (const [id, item] of visualPdfs) {
+      if (!getEntries().some(file => file.id === id && item.key === visualKey(file))) visualPdfs.delete(id);
+    }
     if (!prepared && packed) dropPacked();
     host.hidden = !any && !controller;
     at("[data-export-doc]").textContent = entry ? `Dokumen aktif ${entry.file.name}` : "Pilih dokumen untuk mengunduh hasilnya.";
@@ -139,6 +153,9 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
     pdf.disabled = working || !pdfReady(entry);
     pdf.hidden = Boolean(cached);
     linkTo(pdfLink, cached);
+    visualPdf.hidden = !visualReady(entry) || Boolean(cachedVisual);
+    visualPdf.disabled = working;
+    linkTo(visualLink, cachedVisual);
     linkTo(zipLink, prepared);
     zip.disabled = working || !getEntries().some(zipKind.value === "txt" ? textReady : pdfReady);
     zip.hidden = Boolean(prepared);
@@ -160,7 +177,7 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
   async function getPdf(entry, options, signal) {
     const cacheKey = key(entry, options);
     if (pdfs.get(entry.id)?.key === cacheKey) return pdfs.get(entry.id).output;
-    const chosen = options.only ? selection(entry) : { pages: Array.from({ length: entry.pageCount }, (_, index) => index + 1) };
+    const chosen = options.only ? selection(entry) : { pages: allPages(entry) };
     if (chosen.error) throw new Error(chosen.error);
     const output = await createSearchable(entry, chosen.pages, options, signal, report);
     pdfs.set(entry.id, { key: cacheKey, output });
@@ -194,6 +211,25 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
   pdfLink.addEventListener("click", () => {
     const entry = getEntry();
     if (entry) markPdfExported(entry);
+  });
+  visualPdf.addEventListener("click", () => void run(async signal => {
+    const entry = getEntry();
+    if (!visualReady(entry)) return;
+    const output = await createSearchable(entry, allPages(entry), { visual: true }, signal, report);
+    visualPdfs.set(entry.id, { key: visualKey(entry), output });
+    setMessage(state, `PDF dengan perubahan siap diunduh. Lapisan teks pada ${output.checks.length} halaman telah diverifikasi.`);
+    setMessage(notice, output.notices.join("\n"));
+    if (entry === getEntry()) {
+      linkTo(visualLink, output);
+      visualLink.click();
+    }
+  }));
+  visualLink.addEventListener("click", () => {
+    const entry = getEntry();
+    const output = entry && visualPdfs.get(entry.id)?.output;
+    if (!output) return;
+    markExported(entry, output.checks.map(check => check.number));
+    entry.unsavedVisual.clear();
   });
   zip.addEventListener("click", () => void run(async signal => {
     const asPdf = zipKind.value === "pdf";
@@ -243,11 +279,13 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
     render,
     busy: () => Boolean(controller),
     downloadPage(event, anchor, page) { bindTempLink(event, anchor, getEntry(), page); },
-    forget(entry) { pdfs.delete(entry.id); dropPacked(); linkTo(txt); },
+    forget(entry) { pdfs.delete(entry.id); visualPdfs.delete(entry.id); dropPacked(); linkTo(txt); },
     deactivate() {
       for (const { url } of hrefs.values()) URL.revokeObjectURL(url);
       hrefs.clear();
       pdfLink.removeAttribute("href");
+      visualLink.removeAttribute("href");
+      visualLink.hidden = true;
       zipLink.removeAttribute("href");
       txt.href = "#";
     },
