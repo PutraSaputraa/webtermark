@@ -20,6 +20,15 @@ export function mountMerge(root, onTransfer) {
               <div><dt>Total halaman</dt><dd data-pages>0</dd></div>
               <div><dt>Ukuran sumber</dt><dd data-size>0 B</dd></div>
             </dl>
+            <div class="field">
+              <label for="merge-page-size">Ukuran halaman hasil</label>
+              <select id="merge-page-size" aria-describedby="merge-page-size-hint">
+                <option value="first">Ikuti ukuran halaman pertama</option>
+                <option value="presentation">Presentasi (16:9)</option>
+                <option value="original">Pertahankan ukuran asli</option>
+              </select>
+              <p id="merge-page-size-hint" class="field-hint">Pada ukuran seragam, isi dipusatkan. Perbedaan rasio bisa menyisakan ruang kosong di tepi.</p>
+            </div>
             <div class="field"><label for="merge-filename">Nama file hasil</label><input type="text" id="merge-filename" value="${defaultFilename}" maxlength="140" autocomplete="off"></div>
             <div data-operation></div>
           </div>
@@ -48,6 +57,7 @@ export function mountMerge(root, onTransfer) {
   const orderPanel = at(".merge-order");
   const order = at(".merge-list");
   const name = at("#merge-filename");
+  const pageSize = at("#merge-page-size");
   const cards = new Map();
   let entries = [];
   let nextId = 0;
@@ -64,13 +74,13 @@ export function mountMerge(root, onTransfer) {
     symbol: "files",
     async onRun() {
       if (results.hasPending() && !await confirmDiscard("Hasil baru akan mengganti PDF yang belum kamu unduh.", "Gabungkan PDF")) return;
-      void operation.start({ type: "merge", files: entries.map(entry => entry.file), filename: name.value });
+      void operation.start({ type: "merge", files: entries.map(entry => entry.file), filename: name.value, pageSize: pageSize.value });
     },
     onBusy: render,
     onResults(outputs) { saved = signature(); results.show(outputs, { reveal: active }); },
   });
 
-  const signature = () => JSON.stringify([name.value, ...entries.map(entry => entry.id)]);
+  const signature = () => JSON.stringify([name.value, pageSize.value, ...entries.map(entry => entry.id)]);
   const dirty = () => Boolean(entries.length && signature() !== saved || results.hasPending());
 
   async function receive(files) {
@@ -104,6 +114,7 @@ export function mountMerge(root, onTransfer) {
     entries = [];
     loadError = "";
     name.value = defaultFilename;
+    pageSize.selectedIndex = 0;
     results.clear();
     operation.resetStatus();
     render();
@@ -188,6 +199,7 @@ export function mountMerge(root, onTransfer) {
     at("[data-sort]").disabled = at("[data-reverse]").disabled = locked || count < 2;
     at("[data-clear]").disabled = locked || !count;
     name.disabled = locked;
+    pageSize.disabled = locked;
     operation.ready(!locked && count >= 2, count >= 2 ? `${count} PDF akan digabungkan sesuai urutan.` : "Pilih minimal dua PDF untuk mulai.");
 
     const ids = active ? new Set(entries.map(entry => entry.id)) : new Set();
@@ -234,6 +246,7 @@ export function mountMerge(root, onTransfer) {
   at("[data-reverse]").addEventListener("click", () => change([...entries].reverse()));
   at("[data-clear]").addEventListener("click", () => void clear());
   name.addEventListener("input", operation.resetStatus);
+  pageSize.addEventListener("change", operation.resetStatus);
   saved = signature();
   render();
   return { receive, dirty, busy: () => loading || operation.busy, activate(value) { active = value; render(); } };

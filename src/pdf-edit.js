@@ -1,5 +1,8 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, degrees } from "./vendor/pdf-lib.esm.min.js";
-import { normalizeRotation, pdfFilename, pdfStem, splitPlan } from "./pdf-plan.js";
+import {
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, clip, concatTransformationMatrix,
+  degrees, endPath, pushGraphicsState, rectangle,
+} from "./vendor/pdf-lib.esm.min.js";
+import { normalizeRotation, pdfFilename, pdfStem, splitPlan, visiblePage } from "./pdf-plan.js";
 
 class PdfToolError extends Error {}
 
@@ -106,13 +109,102 @@ export async function exportSplit({ file, settings }, report = () => {}, emit = 
   }
 }
 
-export async function exportMerged({ files, filename }, report = () => {}) {
+function transformPoints(points, scale, x, y) {
+  const result = points.clone();
+  for (let index = 0; index < points.size(); index++) {
+    const value = points.lookup(index);
+    if (value instanceof PDFNumber) {
+      const offset = index % 2 === 0 ? x : y;
+      result.set(index, PDFNumber.of(value.asNumber() * scale + offset));
+    }
+  }
+  return result;
+}
+
+function transformBounds(dictionary, keys, scale, x = 0, y = 0) {
+  for (const key of keys) {
+    const bounds = dictionary.lookup(key);
+    if (bounds instanceof PDFArray) dictionary.set(key, transformPoints(bounds, scale, x, y));
+  }
+}
+
+function transformAnnotations(page, scale, x, y) {
+  const annotations = page.node.Annots();
+  if (!annotations) return;
+  const positions = ["Rect", "QuadPoints", "Vertices", "L", "CL"].map(name);
+  const inkList = name("InkList");
+  for (let index = 0; index < annotations.size(); index++) {
+    const annotation = annotations.lookup(index);
+    if (!(annotation instanceof PDFDict)) continue;
+    transformBounds(annotation, positions, scale, x, y);
+    transformBounds(annotation, [name("RD")], scale);
+
+    const strokes = annotation.lookup(inkList);
+    if (!(strokes instanceof PDFArray)) continue;
+    const result = strokes.clone();
+    for (let stroke = 0; stroke < strokes.size(); stroke++) {
+      const points = strokes.lookup(stroke);
+      if (points instanceof PDFArray) result.set(stroke, transformPoints(points, scale, x, y));
+    }
+    annotation.set(inkList, result);
+  }
+}
+
+function fitMergedPage(page, frame) {
+  const { left, bottom, right, top, rotation } = visiblePage(page);
+  const sideways = rotation === 90 || rotation === 270;
+  const width = sideways ? frame.height : frame.width;
+  const height = sideways ? frame.width : frame.height;
+  const sourceWidth = right - left;
+  const sourceHeight = top - bottom;
+  if ([width, height, sourceWidth, sourceHeight].some(size => !Number.isFinite(size) || size <= 0)) {
+    throw new PdfToolError("Ukuran salah satu halaman PDF tidak valid.");
+  }
+
+  const scale = Math.min(width / sourceWidth, height / sourceHeight);
+  const x = (width - sourceWidth * scale) / 2 - left * scale;
+  const y = (height - sourceHeight * scale) / 2 - bottom * scale;
+  const { node } = page;
+  const contents = node.Contents();
+  if (contents) {
+    // Keep content outside the original visible area from spilling into the margins.
+    const { context } = node;
+    const start = context.register(context.contentStream([
+      pushGraphicsState(), concatTransformationMatrix(scale, 0, 0, scale, x, y),
+      rectangle(left, bottom, sourceWidth, sourceHeight), clip(), endPath(),
+    ]));
+    const streams = contents instanceof PDFArray ? contents.asArray() : [node.get(name("Contents"))];
+    node.set(name("Contents"), context.obj([start, ...streams, context.getPopGraphicsStateContentStream()]));
+  }
+
+  if (scale !== 1 || x !== 0 || y !== 0) {
+    transformAnnotations(page, scale, x, y);
+    transformBounds(node, [PDFName.BleedBox, PDFName.TrimBox, PDFName.ArtBox], scale, x, y);
+  }
+  page.setMediaBox(0, 0, width, height);
+  page.setCropBox(0, 0, width, height);
+  if (frame.unit === 1) node.delete(name("UserUnit"));
+  else node.set(name("UserUnit"), PDFNumber.of(frame.unit));
+}
+
+export async function exportMerged({ files, filename, pageSize = "first" }, report = () => {}) {
   if (files.length < 2) throw new PdfToolError("Pilih minimal dua PDF yang valid.");
+  if (!["first", "presentation", "original"].includes(pageSize)) throw new PdfToolError("Pilihan ukuran halaman tidak valid.");
   const document = await PDFDocument.create();
+  let frame = pageSize === "presentation" ? { width: 960, height: 540, unit: 1 } : null;
   for (const [index, file] of files.entries()) {
-    report(index, files.length, `Menyalin dokumen ${index + 1} dari ${files.length}…`);
+    report(index, files.length, `Menggabungkan dokumen ${index + 1} dari ${files.length}…`);
     const source = await editablePdf(file);
-    for (const page of await document.copyPages(source, source.getPageIndices())) document.addPage(page);
+    if (pageSize === "first" && index === 0) {
+      const first = source.getPage(0);
+      const { width, height } = visiblePage(first);
+      const unit = first.node.lookup(name("UserUnit"));
+      frame = { width, height, unit: unit instanceof PDFNumber && unit.asNumber() > 0 ? unit.asNumber() : 1 };
+    }
+    for (const page of await document.copyPages(source, source.getPageIndices())) {
+      if (frame) fitMergedPage(page, frame);
+      document.addPage(page);
+    }
   }
   report(files.length, files.length, "Menyiapkan unduhan PDF…");
   return pdfResult(document, pdfFilename(filename, "merged-document.pdf"));

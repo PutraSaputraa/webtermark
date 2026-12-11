@@ -1,31 +1,7 @@
 import { PDFDocument, degrees } from "./vendor/pdf-lib.esm.min.js";
 import { includesPage, placeWatermark } from "./watermark.js";
 import { exportArranged, exportMerged, exportSplit, inspectPdf, pdfError } from "./pdf-edit.js";
-import { pdfStem } from "./pdf-plan.js";
-
-function visiblePage(page) {
-  const media = page.getMediaBox();
-  const crop = page.getCropBox();
-  let left = Math.max(media.x, crop.x);
-  let bottom = Math.max(media.y, crop.y);
-  let right = Math.min(media.x + media.width, crop.x + crop.width);
-  let top = Math.min(media.y + media.height, crop.y + crop.height);
-
-  if (right <= left || top <= bottom) {
-    left = media.x;
-    bottom = media.y;
-    right = media.x + media.width;
-    top = media.y + media.height;
-  }
-
-  const rotation = (page.getRotation().angle % 360 + 360) % 360;
-  const isSideways = rotation === 90 || rotation === 270;
-  return {
-    left, bottom, right, top, rotation,
-    width: isSideways ? top - bottom : right - left,
-    height: isSideways ? right - left : top - bottom,
-  };
-}
+import { pdfStem, visiblePage } from "./pdf-plan.js";
 
 // PDF coordinates start at the lower left before the viewer rotates the page.
 function toPdfPoint(page, x, y) {

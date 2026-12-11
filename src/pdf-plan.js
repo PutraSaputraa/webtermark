@@ -2,6 +2,30 @@ export function normalizeRotation(angle) {
   return ((angle % 360) + 360) % 360;
 }
 
+export function visiblePage(page) {
+  const media = page.getMediaBox();
+  const crop = page.getCropBox();
+  let left = Math.max(media.x, crop.x);
+  let bottom = Math.max(media.y, crop.y);
+  let right = Math.min(media.x + media.width, crop.x + crop.width);
+  let top = Math.min(media.y + media.height, crop.y + crop.height);
+
+  if (right <= left || top <= bottom) {
+    left = media.x;
+    bottom = media.y;
+    right = media.x + media.width;
+    top = media.y + media.height;
+  }
+
+  const rotation = normalizeRotation(page.getRotation().angle);
+  const sideways = rotation === 90 || rotation === 270;
+  return {
+    left, bottom, right, top, rotation,
+    width: sideways ? top - bottom : right - left,
+    height: sideways ? right - left : top - bottom,
+  };
+}
+
 export function pdfStem(filename, fallback = "dokumen") {
   const clean = filename.replace(/\.pdf$/i, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
   return Array.from(clean.trim().replace(/[. ]+$/, "")).slice(0, 110).join("") || fallback;

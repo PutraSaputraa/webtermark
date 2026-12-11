@@ -33,7 +33,7 @@ Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build
 
 - **Arrange** menata, memutar, menyalin, atau menghapus halaman. Seret pegangan halaman, gunakan tombol maju dan mundur, atau klik pegangan untuk memilih posisi tujuan.
 - **Split** menerima rentang, membuat satu file per halaman, membagi per jumlah halaman, atau mengekspor halaman terpilih menjadi satu PDF. Hasil dengan beberapa file tersedia dalam ZIP.
-- **Merge** menggabungkan PDF sesuai daftar. Urutkan dengan pegangan, tombol posisi, atau nama file. File yang sama dapat muncul beberapa kali.
+- **Merge** menggabungkan PDF sesuai daftar. Secara bawaan, ukuran semua halaman mengikuti halaman pertama dan isi tetap proporsional. Pilih **Presentasi (16:9)** atau **Pertahankan ukuran asli** pada pengaturan ukuran hasil. Urutkan dengan pegangan, tombol posisi, atau nama file. File yang sama dapat muncul beberapa kali.
 - **Lanjutkan dengan alat lainnya** menyalurkan hasil yang dipilih ke alat berikutnya dalam tab yang sama.
 
 PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge memerlukan PDF tanpa formulir interaktif atau tanda tangan digital. Hasil ketiga alat menyalin halaman, dan pengaturan tingkat dokumen yang terdeteksi ditampilkan sebagai catatan sebelum pemrosesan. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.
