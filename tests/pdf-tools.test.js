@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PDFDocument, PDFName, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
 import { exportArranged, exportMerged, exportSplit, inspectPdf } from "../dist/pdf-edit.js";
 import { moveItem, splitPlan } from "../src/pdf-plan.js";
 
@@ -111,9 +111,77 @@ test("PDF inspection reports attachments and rejects interactive forms", async (
   const attachment = await makePdf("attachment.pdf", sizes.slice(0, 1), async pdf => {
     await pdf.attach(new Uint8Array([65]), "catatan.txt");
   });
-  assert.deepEqual(await inspectPdf(attachment), { pageCount: 1, limitations: ["lampiran tingkat dokumen"] });
+  assert.deepEqual(await inspectPdf(attachment), {
+    pageCount: 1, limitations: ["lampiran tingkat dokumen"], hasSignatures: false,
+  });
   const form = await makePdf("form.pdf", sizes.slice(0, 1), pdf => {
     pdf.getForm().createTextField("catatan").addToPage(pdf.getPage(0));
   });
   await assert.rejects(inspectPdf(form), /formulir interaktif/);
+});
+
+test("Merge copies the visible appearance of a page-only signature after confirmation", async () => {
+  const signed = await makePdf("signed.pdf", [[240, 360, 0]], pdf => {
+    const { context } = pdf;
+    const normal = context.register(context.flateStream("0 0 1 rg 0 0 40 20 re f", {
+      Type: "XObject", Subtype: "Form", BBox: [0, 0, 40, 20], Resources: {},
+    }));
+    const signature = context.register(context.obj({
+      Type: "Sig", ByteRange: [0, 10, 20, 30], Contents: PDFString.of("placeholder"),
+    }));
+    const page = pdf.getPage(0);
+    page.node.addAnnot(context.register(context.obj({
+      Type: "Annot", Subtype: "Widget", FT: "Sig", Rect: [20, 20, 60, 40], F: 4,
+      AP: { N: normal }, V: signature,
+    })));
+    page.node.addAnnot(context.register(context.obj({
+      Type: "Annot", Subtype: "Widget", FT: "Sig", Rect: [0, 0, 0, 0], V: signature,
+    })));
+  });
+  const plain = await makePdf("plain.pdf", [[960, 540, 0]]);
+  const request = { files: [signed, plain], filename: "", pageSize: "presentation" };
+  assert.deepEqual(await inspectPdf(signed), { pageCount: 1, limitations: [], hasSignatures: true });
+  await assert.rejects(exportMerged(request), /salinan tanpa tanda tangan digital/);
+
+  const result = await exportMerged({ ...request, allowUnsignedCopy: true });
+  assert.deepEqual(await pageSizes(result), [[960, 540, 0], [960, 540, 0]]);
+  const output = await PDFDocument.load(await result.blob.arrayBuffer());
+  const annotations = output.getPage(0).node.Annots();
+  assert.equal(annotations.size(), 1);
+  const stamp = annotations.lookup(0);
+  assert.equal(stamp.get(PDFName.of("Subtype")), PDFName.of("Stamp"));
+  assert.deepEqual(stamp.lookup(PDFName.of("Rect")).asArray().map(value => value.asNumber()), [330, 30, 390, 60]);
+  const normal = stamp.lookup(PDFName.of("AP")).lookup(PDFName.of("N"));
+  assert.equal(new TextDecoder().decode(decodePDFRawStream(normal).decode()), "0 0 1 rg 0 0 40 20 re f");
+  assert.equal(stamp.has(PDFName.of("V")), false);
+  assert.equal(output.catalog.has(PDFName.of("AcroForm")), false);
+  assert.ok(output.context.enumerateIndirectObjects().every(([, object]) => !(object instanceof PDFDict && object.has(PDFName.of("ByteRange")))));
+  assert.equal((await inspectPdf(signed)).hasSignatures, true);
+});
+
+test("Arrange and Split accept signature widgets that inherit their field type", async () => {
+  const file = await makePdf("signed.pdf", sizes.slice(0, 2), pdf => {
+    const { context } = pdf;
+    const field = context.obj({ FT: "Sig" });
+    const parent = context.register(field);
+    const page = pdf.getPage(0);
+    const widget = context.register(context.obj({
+      Type: "Annot", Subtype: "Widget", Parent: parent, Rect: [0, 0, 0, 0],
+    }));
+    field.set(PDFName.of("Kids"), context.obj([widget]));
+    pdf.catalog.set(PDFName.of("AcroForm"), context.register(context.obj({ Fields: [parent] })));
+    page.node.addAnnot(widget);
+  });
+  const arrange = { file, pages: [{ index: 0, rotation: 0 }], filename: "" };
+  const split = { file, settings: { mode: "each" } };
+  assert.equal((await inspectPdf(file)).hasSignatures, true);
+  await assert.rejects(exportArranged(arrange), /salinan tanpa tanda tangan digital/);
+  await assert.rejects(exportSplit(split), /salinan tanpa tanda tangan digital/);
+
+  const outputs = [await exportArranged({ ...arrange, allowUnsignedCopy: true })];
+  await exportSplit({ ...split, allowUnsignedCopy: true }, undefined, result => outputs.push(result));
+  assert.equal(outputs.length, 3);
+  for (const { blob } of outputs) {
+    assert.deepEqual(await inspectPdf(blob), { pageCount: 1, limitations: [], hasSignatures: false });
+  }
 });

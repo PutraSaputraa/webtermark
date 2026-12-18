@@ -1,12 +1,13 @@
 import {
-  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, clip, concatTransformationMatrix,
-  degrees, endPath, pushGraphicsState, rectangle,
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, PDFStream, clip,
+  concatTransformationMatrix, degrees, endPath, pushGraphicsState, rectangle,
 } from "./vendor/pdf-lib.esm.min.js";
 import { normalizeRotation, pdfFilename, pdfStem, splitPlan, visiblePage } from "./pdf-plan.js";
 
 class PdfToolError extends Error {}
 
 const name = value => PDFName.of(value);
+const interactiveFormError = "PDF dengan formulir interaktif belum didukung untuk pengaturan halaman.";
 
 export function pdfError(error, fallback = "PDF tidak bisa diproses. Periksa kembali file aslinya.") {
   if (error instanceof PdfToolError) return error.message;
@@ -23,26 +24,58 @@ async function openPdf(file) {
   return pdf;
 }
 
+function containsOnlySignatureFields(fields) {
+  const { context } = fields;
+  const pending = fields.asArray().map(reference => ({ reference }));
+  const seen = new Set();
+  while (pending.length) {
+    const { reference, parentType } = pending.pop();
+    const field = context.lookup(reference);
+    if (!(field instanceof PDFDict) || seen.has(field)) return false;
+    seen.add(field);
+    const type = field.lookup(name("FT")) ?? parentType;
+    if (type && type !== name("Sig")) return false;
+    const children = field.lookup(name("Kids"));
+    if (children instanceof PDFArray && children.size()) {
+      for (const child of children.asArray()) pending.push({ reference: child, parentType: type });
+    } else if (!type) return false;
+  }
+  return true;
+}
+
+function isSignatureWidget(widget) {
+  const seen = new Set();
+  for (let field = widget; field instanceof PDFDict && !seen.has(field); field = field.lookup(name("Parent"))) {
+    const type = field.lookup(name("FT"));
+    if (type) return type === name("Sig");
+    seen.add(field);
+  }
+  return false;
+}
+
 function inspectStructure(pdf) {
   const { catalog, context } = pdf;
   const acroForm = catalog.lookupMaybe(name("AcroForm"), PDFDict);
   const fields = acroForm?.lookupMaybe(name("Fields"), PDFArray);
-  let interactive = Boolean(catalog.get(name("Perms")) || acroForm?.get(name("XFA")) || fields?.size());
+  if (acroForm?.has(name("XFA")) || (fields?.size() && !containsOnlySignatureFields(fields))) {
+    throw new PdfToolError(interactiveFormError);
+  }
+  const signatureWidgets = [];
   let internalLinks = false;
   for (const page of pdf.getPages()) {
     const annotations = page.node.Annots();
-    for (const reference of annotations?.asArray() ?? []) {
+    for (const [index, reference] of (annotations?.asArray() ?? []).entries()) {
       const annotation = context.lookup(reference);
       if (!(annotation instanceof PDFDict)) continue;
-      if (annotation.get(name("Subtype")) === name("Widget")) interactive = true;
+      if (annotation.lookup(name("Subtype")) === name("Widget")) {
+        if (!isSignatureWidget(annotation)) throw new PdfToolError(interactiveFormError);
+        signatureWidgets.push({ annotations, index, annotation });
+        continue;
+      }
       if (annotation.has(name("Dest")) || annotation.lookupMaybe(name("A"), PDFDict)?.get(name("S")) === name("GoTo")) {
         internalLinks = true;
       }
     }
-  }
-
-  if (interactive) {
-    throw new PdfToolError("PDF dengan formulir interaktif atau tanda tangan digital belum didukung oleh alat pengaturan halaman.");
   }
 
   const named = catalog.lookupMaybe(name("Names"), PDFDict);
@@ -54,17 +87,58 @@ function inspectStructure(pdf) {
   if (catalog.has(name("PageLabels"))) limitations.push("label halaman khusus");
   if (named?.has(name("JavaScript"))) limitations.push("skrip tingkat dokumen");
   if (pdf.getTitle() || pdf.getAuthor() || pdf.getSubject() || pdf.getKeywords()) limitations.push("metadata judul, penulis, subjek, atau kata kunci");
-  return limitations;
+  const hasSignatures = Boolean(catalog.has(name("Perms")) || fields?.size() || signatureWidgets.length);
+  return { limitations, hasSignatures, signatureWidgets };
 }
 
 export async function inspectPdf(file) {
   const pdf = await openPdf(file);
-  return { pageCount: pdf.getPageCount(), limitations: inspectStructure(pdf) };
+  const { limitations, hasSignatures } = inspectStructure(pdf);
+  return { pageCount: pdf.getPageCount(), limitations, hasSignatures };
 }
 
-async function editablePdf(file) {
+function signatureAppearanceStamp(widget) {
+  const { context } = widget;
+  const appearance = widget.lookup(name("AP"));
+  if (!(appearance instanceof PDFDict)) return undefined;
+  let normal = appearance.get(name("N"));
+  const states = context.lookup(normal);
+  if (states instanceof PDFDict) {
+    const state = widget.lookup(name("AS"));
+    normal = state instanceof PDFName ? states.get(state) : undefined;
+  }
+  const stream = context.lookup(normal);
+  if (!(stream instanceof PDFStream)) return undefined;
+
+  const bounds = widget.lookup(name("Rect"));
+  if (!(bounds instanceof PDFArray) || bounds.size() !== 4) return undefined;
+  const [left, bottom, right, top] = bounds.asArray().map(value => context.lookup(value));
+  if (![left, bottom, right, top].every(value => value instanceof PDFNumber && Number.isFinite(value.asNumber())) ||
+      left.asNumber() === right.asNumber() || bottom.asNumber() === top.asNumber()) return undefined;
+
+  const originalFlags = widget.lookup(name("F"));
+  const flags = originalFlags instanceof PDFNumber ? originalFlags.asNumber() : 0;
+  const readOnly = 1 << 6;
+  const locked = 1 << 7;
+  const lockedContents = 1 << 9;
+  return context.register(context.obj({
+    Type: "Annot", Subtype: "Stamp", Rect: bounds.clone(), F: flags | readOnly | locked | lockedContents,
+    AP: { N: normal instanceof PDFRef ? normal : context.register(stream) },
+  }));
+}
+
+async function editablePdf(file, allowUnsignedCopy) {
   const pdf = await openPdf(file);
-  inspectStructure(pdf);
+  const { hasSignatures, signatureWidgets } = inspectStructure(pdf);
+  if (hasSignatures && allowUnsignedCopy !== true) {
+    throw new PdfToolError("Konfirmasi pembuatan salinan tanpa tanda tangan digital sebelum mengekspor PDF.");
+  }
+  // Keep only the appearance. A copied signature value would refer to the original file's bytes.
+  for (const { annotations, index, annotation } of signatureWidgets.reverse()) {
+    const stamp = signatureAppearanceStamp(annotation);
+    if (stamp) annotations.set(index, stamp);
+    else annotations.remove(index);
+  }
   return pdf;
 }
 
@@ -73,8 +147,8 @@ async function pdfResult(document, filename) {
   return { name: filename, pageCount: document.getPageCount(), blob: new Blob([bytes], { type: "application/pdf" }) };
 }
 
-export async function exportArranged({ file, pages, filename }, report = () => {}) {
-  const source = await editablePdf(file);
+export async function exportArranged({ file, pages, filename, allowUnsignedCopy }, report = () => {}) {
+  const source = await editablePdf(file, allowUnsignedCopy);
   if (!pages.length) throw new PdfToolError("Tambahkan setidaknya satu halaman sebelum menyimpan.");
   if (pages.some(page => !Number.isInteger(page.index) || page.index < 0 || page.index >= source.getPageCount() || !Number.isInteger(page.rotation / 90))) {
     throw new PdfToolError("Susunan halaman tidak valid.");
@@ -91,8 +165,8 @@ export async function exportArranged({ file, pages, filename }, report = () => {
   return pdfResult(document, pdfFilename(filename, `${pdfStem(file.name)}-arranged.pdf`));
 }
 
-export async function exportSplit({ file, settings }, report = () => {}, emit = () => {}) {
-  const source = await editablePdf(file);
+export async function exportSplit({ file, settings, allowUnsignedCopy }, report = () => {}, emit = () => {}) {
+  const source = await editablePdf(file, allowUnsignedCopy);
   const { groups, error } = splitPlan(settings, source.getPageCount());
   if (error) throw new PdfToolError(error);
   const stem = pdfStem(file.name);
@@ -187,14 +261,14 @@ function fitMergedPage(page, frame) {
   else node.set(name("UserUnit"), PDFNumber.of(frame.unit));
 }
 
-export async function exportMerged({ files, filename, pageSize = "first" }, report = () => {}) {
+export async function exportMerged({ files, filename, pageSize = "first", allowUnsignedCopy }, report = () => {}) {
   if (files.length < 2) throw new PdfToolError("Pilih minimal dua PDF yang valid.");
   if (!["first", "presentation", "original"].includes(pageSize)) throw new PdfToolError("Pilihan ukuran halaman tidak valid.");
   const document = await PDFDocument.create();
   let frame = pageSize === "presentation" ? { width: 960, height: 540, unit: 1 } : null;
   for (const [index, file] of files.entries()) {
     report(index, files.length, `Menggabungkan dokumen ${index + 1} dari ${files.length}…`);
-    const source = await editablePdf(file);
+    const source = await editablePdf(file, allowUnsignedCopy);
     if (pageSize === "first" && index === 0) {
       const first = source.getPage(0);
       const { width, height } = visiblePage(first);

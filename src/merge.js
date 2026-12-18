@@ -2,7 +2,7 @@ import { animateReorder, bindReorder, choosePosition } from "./page-grid.js";
 import { moveItem } from "./pdf-plan.js";
 import { openPdfPreview } from "./pdf-preview.js";
 import { forgetThumbnails, mountThumbnail } from "./pdf-renderer.js";
-import { confirmDiscard, element, fileLabels, formatSize, glyph, inspectSelection, makeButton, mountOperation, mountResults, mountUpload, pageHeading, panelTitle } from "./tool-ui.js";
+import { confirmDiscard, confirmPageExport, element, fileLabels, formatSize, glyph, inspectSelection, makeButton, mountOperation, mountResults, mountUpload, pageHeading, panelTitle } from "./tool-ui.js";
 
 const fileOrder = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 const defaultFilename = "merged-document.pdf";
@@ -73,8 +73,12 @@ export function mountMerge(root, onTransfer) {
     label: "Gabungkan PDF",
     symbol: "files",
     async onRun() {
-      if (results.hasPending() && !await confirmDiscard("Hasil baru akan mengganti PDF yang belum kamu unduh.", "Gabungkan PDF")) return;
-      void operation.start({ type: "merge", files: entries.map(entry => entry.file), filename: name.value, pageSize: pageSize.value });
+      const hasSignatures = entries.some(entry => entry.hasSignatures);
+      if (!await confirmPageExport({ hasSignatures, replacesPending: results.hasPending(), label: "Gabungkan PDF" })) return;
+      void operation.start({
+        type: "merge", files: entries.map(entry => entry.file), filename: name.value,
+        pageSize: pageSize.value, allowUnsignedCopy: hasSignatures,
+      });
     },
     onBusy: render,
     onResults(outputs) { saved = signature(); results.show(outputs, { reveal: active }); },

@@ -36,7 +36,7 @@ Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build
 - **Merge** menggabungkan PDF sesuai daftar. Secara bawaan, ukuran semua halaman mengikuti halaman pertama dan isi tetap proporsional. Pilih **Presentasi (16:9)** atau **Pertahankan ukuran asli** pada pengaturan ukuran hasil. Urutkan dengan pegangan, tombol posisi, atau nama file. File yang sama dapat muncul beberapa kali.
 - **Lanjutkan dengan alat lainnya** menyalurkan hasil yang dipilih ke alat berikutnya dalam tab yang sama.
 
-PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge memerlukan PDF tanpa formulir interaktif atau tanda tangan digital. Hasil ketiga alat menyalin halaman, dan pengaturan tingkat dokumen yang terdeteksi ditampilkan sebagai catatan sebelum pemrosesan. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.
+PDF bersandi perlu dibuka kuncinya sebelum diproses. Arrange, Split, dan Merge menerima PDF bertanda tangan digital sebagai sumber untuk salinan. Pilih **Buat salinan** saat mengekspor. Hasil menyertakan tampilan tanda tangan yang tersedia sebagai anotasi statis. Simpan PDF asli untuk verifikasi tanda tangan digital. PDF dengan formulir isian interaktif atau XFA memerlukan alat yang mendukung formulir. Pengaturan tingkat dokumen yang terdeteksi ditampilkan sebagai catatan sebelum pemrosesan. Kapasitas pemrosesan bergantung pada memori browser dan perangkat.
 
 ## Gunakan OCR
 

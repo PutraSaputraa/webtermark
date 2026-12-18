@@ -1,6 +1,7 @@
 import { toolRoutes } from "./routes.js";
 
 const numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
+const unsignedCopyNotice = "Hasil ekspor berupa salinan tanpa tanda tangan digital. Tampilan tanda tangan yang tersedia ikut disalin. Simpan PDF asli untuk verifikasi.";
 
 export const glyph = name => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"></use></svg>`;
 
@@ -155,9 +156,10 @@ export function mountUpload(host, { multiple = false, onFiles, onRemove }) {
       } else details.replaceChildren();
 
       const limitations = [...new Set(entries.flatMap(entry => entry.limitations))];
-      setMessage(host.querySelector(".upload-limitations"), limitations.length
-        ? `Hasil ekspor hanya menyalin halaman. Fitur tingkat dokumen yang perlu kamu simpan di file asli: ${limitations.join(", ")}.`
-        : "");
+      const notes = [];
+      if (entries.some(entry => entry.hasSignatures)) notes.push(unsignedCopyNotice);
+      if (limitations.length) notes.push(`Simpan PDF asli untuk mengakses ${limitations.join(", ")}.`);
+      setMessage(host.querySelector(".upload-limitations"), notes.join(" "));
       setMessage(host.querySelector(".upload-status"), status);
       setMessage(host.querySelector(".upload-errors"), error);
     },
@@ -297,6 +299,13 @@ export function confirmDiscard(message, label = "Lanjutkan") {
     proceed.addEventListener("click", () => dialog.close("confirm"));
     dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
   });
+}
+
+export function confirmPageExport({ hasSignatures, replacesPending, label }) {
+  const messages = [];
+  if (hasSignatures) messages.push(unsignedCopyNotice);
+  if (replacesPending) messages.push("Hasil baru akan mengganti PDF yang belum kamu unduh.");
+  return !messages.length || confirmDiscard(messages.join(" "), hasSignatures ? "Buat salinan" : label);
 }
 
 export function chooseOutput(files) {

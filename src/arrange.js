@@ -2,7 +2,7 @@ import { animateReorder, bindReorder, choosePosition, createPageCard, createPage
 import { moveItem, normalizeRotation, pdfStem } from "./pdf-plan.js";
 import { openPdfPreview } from "./pdf-preview.js";
 import { forgetThumbnails } from "./pdf-renderer.js";
-import { confirmDiscard, createSingleSource, glyph, mountOperation, mountResults, pageHeading, panelTitle } from "./tool-ui.js";
+import { confirmPageExport, createSingleSource, glyph, mountOperation, mountResults, pageHeading, panelTitle } from "./tool-ui.js";
 
 export function mountArrange(root, onTransfer) {
   root.innerHTML = `${pageHeading("arrange", "Atur Halaman", "PDF", "Susun ulang, putar, duplikat, atau hapus halaman PDF dengan mudah.")}
@@ -102,8 +102,10 @@ export function mountArrange(root, onTransfer) {
     label: "Simpan PDF",
     symbol: "download",
     async onRun() {
-      if (results.hasPending() && !await confirmDiscard("Hasil baru akan mengganti PDF yang belum kamu unduh.", "Simpan PDF")) return;
-      if (source.entry && pages.length) void operation.start({ type: "arrange", file: source.entry.file, pages, filename: filename.value });
+      if (!source.entry || !pages.length) return;
+      const { file, hasSignatures } = source.entry;
+      if (!await confirmPageExport({ hasSignatures, replacesPending: results.hasPending(), label: "Simpan PDF" })) return;
+      void operation.start({ type: "arrange", file, pages, filename: filename.value, allowUnsignedCopy: hasSignatures });
     },
     onBusy: render,
     onResults(outputs) {

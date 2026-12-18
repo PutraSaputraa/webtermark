@@ -2,7 +2,7 @@ import { createPageCard, createPageGrid } from "./page-grid.js";
 import { pdfStem, splitPlan } from "./pdf-plan.js";
 import { openPdfPreview } from "./pdf-preview.js";
 import { forgetThumbnails, mountThumbnail } from "./pdf-renderer.js";
-import { confirmDiscard, createSingleSource, element, glyph, makeButton, mountOperation, mountResults, pageHeading, panelTitle, setMessage } from "./tool-ui.js";
+import { confirmPageExport, createSingleSource, element, glyph, makeButton, mountOperation, mountResults, pageHeading, panelTitle, setMessage } from "./tool-ui.js";
 
 export function mountSplit(root, onTransfer) {
   root.innerHTML = `${pageHeading("split", "Pisahkan", "PDF", "Pisahkan dokumen PDF menjadi beberapa file sesuai halaman yang kamu inginkan.")}
@@ -121,8 +121,10 @@ export function mountSplit(root, onTransfer) {
     label: "Pisahkan PDF",
     symbol: "scissors",
     async onRun() {
-      if (results.hasPending() && !await confirmDiscard("Hasil baru akan mengganti PDF yang belum kamu unduh.", "Pisahkan PDF")) return;
-      if (source.entry && !plan.error) void operation.start({ type: "split", file: source.entry.file, settings: settings() });
+      if (!source.entry || plan.error) return;
+      const { file, hasSignatures } = source.entry;
+      if (!await confirmPageExport({ hasSignatures, replacesPending: results.hasPending(), label: "Pisahkan PDF" })) return;
+      void operation.start({ type: "split", file, settings: settings(), allowUnsignedCopy: hasSignatures });
     },
     onBusy: render,
     onResults(outputs) { saved = signature(); results.show(outputs, { reveal: active }); },
