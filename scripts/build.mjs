@@ -10,6 +10,10 @@ const dependencies = new URL("../node_modules/", import.meta.url);
 const vendorFiles = {
   "dm-sans.woff2": "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2",
   "dm-sans-LICENSE.txt": "@fontsource-variable/dm-sans/LICENSE",
+  "NotoSans-Bold.ttf": "@expo-google-fonts/noto-sans/700Bold/NotoSans_700Bold.ttf",
+  "NotoSans-Italic.ttf": "@expo-google-fonts/noto-sans/400Regular_Italic/NotoSans_400Regular_Italic.ttf",
+  "NotoSans-BoldItalic.ttf": "@expo-google-fonts/noto-sans/700Bold_Italic/NotoSans_700Bold_Italic.ttf",
+  "NotoSans-LICENSE.txt": "@expo-google-fonts/noto-sans/LICENSE_FONT",
   "jszip.min.js": "jszip/dist/jszip.min.js",
   "jszip-LICENSE.txt": "jszip/LICENSE.markdown",
   "pdf-lib.esm.min.js": "pdf-lib/dist/pdf-lib.esm.min.js",

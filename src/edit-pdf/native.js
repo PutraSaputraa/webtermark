@@ -1,10 +1,13 @@
 import { init } from "../vendor/pdfium/index.js";
-import { editorFontBytes, editorText } from "./font.js";
+import { editorFontBytes, editorFontUrl, editorText } from "./font.js";
 
 const textObject = 1;
 const fillText = 0;
 const trueTypeFont = 2;
+const italicFlag = 1 << 6;
+const forceBoldFlag = 1 << 18;
 const decoder = new TextDecoder("utf-16le");
+const fontNameDecoder = new TextDecoder();
 let engine;
 
 function pdfium(wasmBinary) {
@@ -13,10 +16,15 @@ function pdfium(wasmBinary) {
   return engine;
 }
 
-function memory(api, size, use) {
-  const { pdfium: module } = api;
+function allocate(module, size) {
   const ptr = module.wasmExports.malloc(size);
   if (!ptr) throw new Error("Memori browser tidak cukup untuk mengedit PDF ini.");
+  return ptr;
+}
+
+function memory(api, size, use) {
+  const { pdfium: module } = api;
+  const ptr = allocate(module, size);
   try { return use(ptr, module); }
   finally { module.wasmExports.free(ptr); }
 }
@@ -24,7 +32,9 @@ function memory(api, size, use) {
 async function withPage(file, number, wasmBinary, use) {
   const api = await pdfium(wasmBinary);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return memory(api, bytes.length, (ptr, module) => {
+  const { pdfium: module } = api;
+  const ptr = allocate(module, bytes.length);
+  try {
     module.HEAPU8.set(bytes, ptr);
     const document = api.FPDF_LoadMemDocument(ptr, bytes.length, "");
     if (!document) throw new Error("Isi PDF tidak bisa dibuka untuk pengeditan teks.");
@@ -32,10 +42,10 @@ async function withPage(file, number, wasmBinary, use) {
       if (api.FPDF_GetSecurityHandlerRevision(document) >= 0) throw new Error("PDF terkunci atau dilindungi sandi.");
       const page = api.FPDF_LoadPage(document, number - 1);
       if (!page) throw new Error("Halaman PDF tidak dapat dimuat.");
-      try { return use(api, document, page); }
+      try { return await use(api, document, page); }
       finally { api.FPDF_ClosePage(page); }
     } finally { api.FPDF_CloseDocument(document); }
-  });
+  } finally { module.wasmExports.free(ptr); }
 }
 
 function readText(api, textPage, object) {
@@ -55,18 +65,35 @@ function bounds(api, object) {
   });
 }
 
+function fontDetails(api, font) {
+  const length = api.FPDFFont_GetBaseFontName(font, 0, 0);
+  const name = length > 1 ? memory(api, length, (ptr, module) => {
+    const size = api.FPDFFont_GetBaseFontName(font, ptr, length);
+    return size > 1 && size <= length ? fontNameDecoder.decode(module.HEAPU8.subarray(ptr, ptr + size - 1)) : "";
+  }).replace(/^[A-Z]{6}\+/, "") : "";
+  const flags = Math.max(0, api.FPDFFont_GetFlags(font));
+  const bold = api.FPDFFont_GetWeight(font) >= 600 || (flags & forceBoldFlag) || /bold|demi|heavy|black/i.test(name);
+  const italic = (flags & italicFlag) || /italic|oblique/i.test(name);
+  const style = `${bold ? "Bold" : ""}${italic ? "Italic" : ""}` || "Regular";
+  return { name, style };
+}
+
 function listText(api, page) {
   const textPage = api.FPDFText_LoadPage(page);
   if (!textPage) return [];
   try {
     const result = [];
+    const fonts = new Map();
     const count = api.FPDFPage_CountObjects(page);
     for (let index = 0; index < count; index += 1) {
       const object = api.FPDFPage_GetObject(page, index);
       if (api.FPDFPageObj_GetType(object) !== textObject || api.FPDFTextObj_GetTextRenderMode(object) !== fillText) continue;
       const text = readText(api, textPage, object);
       const rect = text.trim() && bounds(api, object);
-      if (rect && rect[2] > rect[0] && rect[3] > rect[1]) result.push({ index, text, rect });
+      if (!rect || rect[2] <= rect[0] || rect[3] <= rect[1]) continue;
+      const font = api.FPDFTextObj_GetFont(object);
+      if (!fonts.has(font)) fonts.set(font, fontDetails(api, font));
+      result.push({ index, text, rect, font: fonts.get(font) });
     }
     return result;
   } finally { api.FPDFText_ClosePage(textPage); }
@@ -83,16 +110,34 @@ function writeWide(api, text, use) {
   });
 }
 
-function setWithOriginalFont(api, object, page, original, value) {
-  const font = api.FPDFTextObj_GetFont(object);
-  const embedded = api.FPDFFont_GetIsEmbedded(font) !== 0;
-  if ([...value].some(character => !original.includes(character) && (embedded || !/^[\x20-\x7E]$/.test(character)))) return false;
+function setWithOriginalFont(api, object, page, value) {
   if (!writeWide(api, value, ptr => api.FPDFText_SetText(object, ptr))) return false;
 
   const textPage = api.FPDFText_LoadPage(page);
   if (!textPage) return false;
   try { return readText(api, textPage, object).normalize("NFC").trim() === value; }
   finally { api.FPDFText_ClosePage(textPage); }
+}
+
+async function loadReplacementFont(api, document, { name, style }, text, loadFont) {
+  const family = name.toLowerCase().replace(/[ -]/g, "");
+  let url = style === "Regular" ? editorFontUrl : new URL(`../vendor/NotoSans-${style}.ttf`, import.meta.url).href;
+  if (/^[\x20-\x7E]+$/.test(text)) {
+    if (/^(arial|helvetica|liberationsans)/.test(family)) {
+      url = new URL(`../vendor/standard_fonts/LiberationSans-${style}.ttf`, import.meta.url).href;
+    } else if (/^(times|liberationserif)/.test(family)) {
+      const font = api.FPDFText_LoadStandardFont(document, `Times-${style === "Regular" ? "Roman" : style}`);
+      if (font) return font;
+    } else if (/^(courier|liberationmono)/.test(family)) {
+      const font = api.FPDFText_LoadStandardFont(document, style === "Regular" ? "Courier" : `Courier-${style.replace("Italic", "Oblique")}`);
+      if (font) return font;
+    }
+  }
+  const bytes = await loadFont(url);
+  return memory(api, bytes.length, (ptr, module) => {
+    module.HEAPU8.set(bytes, ptr);
+    return api.FPDFText_LoadFont(document, ptr, bytes.length, trueTypeFont, true);
+  });
 }
 
 function setReplacementStyle(api, from, to) {
@@ -104,13 +149,10 @@ function setReplacementStyle(api, from, to) {
   });
 }
 
-function newTextObject(api, document, from, text, fontBytes) {
+async function newTextObject(api, document, from, text, originalFont, loadFont) {
   const size = memory(api, 4, (ptr, module) => api.FPDFTextObj_GetFontSize(from, ptr) ? module.HEAPF32[ptr / 4] : 0);
   if (!(size > 0)) throw new Error("Ukuran teks asli tidak dapat dibaca.");
-  const font = memory(api, fontBytes.length, (ptr, module) => {
-    module.HEAPU8.set(fontBytes, ptr);
-    return api.FPDFText_LoadFont(document, ptr, fontBytes.length, trueTypeFont, true);
-  });
+  const font = await loadReplacementFont(api, document, originalFont, text, loadFont);
   if (!font) throw new Error("Font pengganti tidak dapat dibuka.");
   try {
     const object = api.FPDFPageObj_CreateTextObj(document, font, size);
@@ -151,35 +193,50 @@ function save(api, document) {
   } finally { api.PDFiumExt_CloseFileWriter(writer); }
 }
 
-export async function replaceNativeText({ file, number, index, original, value, view }, { wasmBinary, fontBytes } = {}) {
+export async function replaceNativeText({ file, number, index, original, value, view }, {
+  wasmBinary, fontBytes, loadFont = url => editorFontBytes(undefined, url),
+} = {}) {
   const text = editorText(value).trim();
   if (/[\n\p{C}]/u.test(text)) throw new Error("Masukkan pengganti dalam satu baris teks.");
-  const font = text ? await editorFontBytes(fontBytes) : null;
-  const blob = await withPage(file, number, wasmBinary, (api, document, page) => {
-    const items = listText(api, page);
-    const target = items.find(item => item.index === index && item.text === original);
-    if (!target) throw new Error("Teks sasaran sudah berubah. Pilih ulang teks pada halaman.");
-    const object = api.FPDFPage_GetObject(page, index);
-    if (text && setWithOriginalFont(api, object, page, target.text, text)) {
-      checkFit(bounds(api, object), target, items, view);
-    } else {
-      if (text) {
-        const replacement = newTextObject(api, document, object, text, font);
-        try { checkFit(bounds(api, replacement), target, items, view); }
-        catch (error) { api.FPDFPageObj_Destroy(replacement); throw error; }
-        if (!api.FPDFPage_InsertObjectAtIndex(page, replacement, index)) throw new Error("Teks pengganti gagal disisipkan.");
+  const readFont = url => url === editorFontUrl && fontBytes ? editorFontBytes(fontBytes) : loadFont(url);
+
+  function writeEdit(reuseFont) {
+    return withPage(file, number, wasmBinary, async (api, document, page) => {
+      const items = listText(api, page);
+      const target = items.find(item => item.index === index && item.text === original);
+      if (!target) throw new Error("Teks sasaran sudah berubah. Pilih ulang teks pada halaman.");
+      const object = api.FPDFPage_GetObject(page, index);
+      const reusedFont = Boolean(text && reuseFont && setWithOriginalFont(api, object, page, text));
+      if (reusedFont) {
+        checkFit(bounds(api, object), target, items, view);
+      } else {
+        if (text) {
+          const replacement = await newTextObject(api, document, object, text, target.font, readFont);
+          try { checkFit(bounds(api, replacement), target, items, view); }
+          catch (error) { api.FPDFPageObj_Destroy(replacement); throw error; }
+          if (!api.FPDFPage_InsertObjectAtIndex(page, replacement, index)) {
+            api.FPDFPageObj_Destroy(replacement);
+            throw new Error("Teks pengganti gagal disisipkan.");
+          }
+        }
+        if (!api.FPDFPage_RemoveObject(page, object)) throw new Error("Teks asli gagal diganti.");
+        api.FPDFPageObj_Destroy(object);
       }
-      if (!api.FPDFPage_RemoveObject(page, object)) throw new Error("Teks asli gagal diganti.");
-      api.FPDFPageObj_Destroy(object);
-    }
-    if (!api.FPDFPage_GenerateContent(page)) throw new Error("Halaman gagal diperbarui.");
-    return save(api, document);
-  });
-  if (text) {
-    const saved = await inspectNativeText({ file: blob, number }, { wasmBinary });
-    if (!saved.some(item => item.index === index && item.text.trim().normalize("NFC") === text)) {
-      throw new Error("Sebagian karakter pengganti tidak didukung font PDF. Periksa teks yang dimasukkan.");
-    }
+      if (!api.FPDFPage_GenerateContent(page)) throw new Error("Halaman gagal diperbarui.");
+      return { blob: save(api, document), reusedFont };
+    });
   }
-  return blob;
+
+  async function savedTextMatches(blob) {
+    const saved = await inspectNativeText({ file: blob, number }, { wasmBinary });
+    return saved.some(item => item.index === index && item.text.trim().normalize("NFC") === text);
+  }
+
+  const result = await writeEdit(true);
+  if (!text || await savedTextMatches(result.blob)) return result.blob;
+  if (result.reusedFont) {
+    const fallback = await writeEdit(false);
+    if (await savedTextMatches(fallback.blob)) return fallback.blob;
+  }
+  throw new Error("Sebagian karakter pengganti tidak didukung font PDF. Periksa teks yang dimasukkan.");
 }

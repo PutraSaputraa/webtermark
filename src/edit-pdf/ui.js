@@ -7,6 +7,7 @@ import { positionInView, renderWidgets } from "./widgets.js";
 
 const arrowDirections = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const initialSignatureScale = 25;
+const fontStyleLabels = { Regular: "Reguler", Bold: "Tebal", Italic: "Miring", BoldItalic: "Tebal miring" };
 
 function signatureSize({ source, display: [width, height], scale }) {
   const factor = scale / 100 * Math.min(width / source.width, height / source.height);
@@ -27,13 +28,18 @@ function positionSignature(button, item) {
   button.style.height = `${100 * h / height}%`;
 }
 
-function textDialog({ title, text = "", size, apply, remove }) {
+function textDialog({ title, text = "", size, font, apply, remove }) {
   const adding = size !== undefined;
   const body = element("form", "edit-dialog-body");
   body.innerHTML = `<div class="field"><label for="edit-pdf-text">${adding ? "Teks di halaman" : "Teks pengganti"}</label>
     ${adding ? '<textarea id="edit-pdf-text" rows="3"></textarea>' : '<input type="text" id="edit-pdf-text" autocomplete="off">'}</div>
     ${adding ? '<div class="field"><label for="edit-pdf-size">Ukuran huruf (pt)</label><input id="edit-pdf-size" type="number" min="6" max="72" step="1" required></div>' : ""}
     <p class="inline-message" role="alert" hidden></p>`;
+  if (font?.name) {
+    const details = element("p", "field-hint edit-font-info");
+    details.append("Font asli ", element("strong", "", font.name), ` · ${fontStyleLabels[font.style]}`);
+    body.prepend(details);
+  }
   const input = body.querySelector("#edit-pdf-text");
   const fontSize = body.querySelector("#edit-pdf-size");
   const error = body.querySelector("[role=alert]");
@@ -555,7 +561,7 @@ export function mountEditor(root) {
         renderControls();
       }
     }
-    textDialog({ title: "Ubah teks PDF", text: item.text, apply: replace, remove: () => replace("") });
+    textDialog({ title: "Ubah teks PDF", text: item.text, font: item.font, apply: replace, remove: () => replace("") });
   }
 
   async function exportFile() {

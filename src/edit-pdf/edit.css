@@ -32,6 +32,7 @@
 }
 .edit-insertion:hover { outline: 1px solid var(--accent); }
 .edit-dialog-body { display: grid; gap: .65rem; padding: 0 1rem; }
+.edit-font-info { overflow-wrap: anywhere; }
 .edit-dialog-body textarea { width: 100%; min-height: 5rem; padding: .55rem; border: 1px solid #dadce8; border-radius: .48rem; font: inherit; resize: vertical; }
 .edit-dialog-body input[type="number"] { width: 6rem; }
 .signature-adjustments { gap: .45rem .85rem; padding-bottom: .65rem; align-items: end; }

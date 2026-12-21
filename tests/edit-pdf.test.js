@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import fontkit from "@pdf-lib/fontkit";
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, degrees, rgb } from "pdf-lib";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { replaceNativeText, inspectNativeText } from "../dist/edit-pdf/native.js";
@@ -79,6 +80,65 @@ test("editable PDF replaces native text while preserving crop, rotation and the 
     assert.equal(await pageText(pdf, 2), "Halaman kedua");
     assert.deepEqual((await pdf.getPage(1)).getViewport({ scale: 1 }).transform, originalView);
   });
+});
+
+test("native text editing reuses an embedded font when the new digit is elsewhere in its subset", async () => {
+  const source = await PDFDocument.create();
+  source.registerFontkit(fontkit);
+  const boldBytes = await readFile(new URL("../dist/vendor/NotoSans-Bold.ttf", import.meta.url));
+  const font = await source.embedFont(boldBytes, { subset: true });
+  const page = source.addPage([400, 500]);
+  page.drawText("SK/DIR/II/2026", { x: 30, y: 420, size: 14, font });
+  page.drawText("Lampiran 8", { x: 30, y: 390, size: 14, font });
+  const file = new File([await source.save()], "surat.pdf");
+  const [target] = await inspectNativeText({ file, number: 1 }, { wasmBinary });
+  assert.equal(target.text, "SK/DIR/II/2026");
+  assert.equal(target.font.style, "Bold");
+  assert.match(target.font.name, /NotoSans-Bold/);
+
+  const edited = await replaceNativeText({ file, number: 1, index: target.index, original: target.text,
+    value: "SK/DIR/II/2028", view: [0, 0, 400, 500] }, { wasmBinary, loadFont: () => assert.fail("Original font could be reused") });
+  await withPdf(edited, async pdf => {
+    const page = await pdf.getPage(1);
+    const { items } = await page.getTextContent();
+    const title = items.find(item => item.str === "SK/DIR/II/2028");
+    const unchanged = items.find(item => item.str === "Lampiran 8");
+    assert.ok(title && unchanged);
+    assert.equal(title.fontName, unchanged.fontName);
+  });
+});
+
+test("native text editing matches the font style and family when a digit is absent from a subset", async () => {
+  const source = await PDFDocument.create();
+  source.registerFontkit(fontkit);
+  const page = source.addPage([400, 500]);
+  const cases = [
+    { original: "SK/DIR/II/2026", value: "SK/DIR/II/2028", style: "Bold", asset: "NotoSans-Bold.ttf", y: 420 },
+    { original: "Periode 2026", value: "Periode 2031", style: "Regular", asset: "standard_fonts/LiberationSans-Regular.ttf", y: 390 },
+  ];
+  for (const { original, asset, y } of cases) {
+    const bytes = await readFile(new URL(`../dist/vendor/${asset}`, import.meta.url));
+    const font = await source.embedFont(bytes, { subset: true });
+    page.drawText(original, { x: 30, y, size: 14, font });
+  }
+  const assets = [];
+  const loadFont = async url => {
+    assets.push(new URL(url).pathname.split("/").at(-1));
+    return readFile(new URL(url));
+  };
+  let file = new File([await source.save()], "surat.pdf");
+  for (const { original, value, style } of cases) {
+    const items = await inspectNativeText({ file, number: 1 }, { wasmBinary });
+    const target = items.find(item => item.text === original);
+    assert.ok(target, `Expected editable text ${original}`);
+    assert.equal(target.font.style, style);
+    file = await replaceNativeText({ file, number: 1, index: target.index, original, value, view: [0, 0, 400, 500] }, { wasmBinary, loadFont });
+  }
+  assert.deepEqual(assets, ["NotoSans-Bold.ttf", "LiberationSans-Regular.ttf"]);
+  const saved = await inspectNativeText({ file, number: 1 }, { wasmBinary });
+  assert.deepEqual(saved.map(item => [item.text, item.font.style]), cases.map(({ value, style }) => [value, style]));
+  assert.match(saved[0].font.name, /NotoSans-Bold/);
+  assert.match(saved[1].font.name, /LiberationSans/);
 });
 
 test("editable PDF places text in the matching position on a rotated crop", async () => {
