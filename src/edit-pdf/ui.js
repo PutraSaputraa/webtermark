@@ -2,7 +2,30 @@ import { createPdfSession } from "../pdf-renderer.js";
 import { confirmDiscard, downloadLink, element, glyph, isPdf, makeButton, mountUpload, openDialog, pageHeading, panelTitle, runPdfWorker, setMessage } from "../tool-ui.js";
 import { invert } from "../ocr/geometry.js";
 import { editorFontUrl, editorText, lineSpacing } from "./font.js";
+import { openSignatureDialog } from "./signature-dialog.js";
 import { positionInView, renderWidgets } from "./widgets.js";
+
+const arrowDirections = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const initialSignatureScale = 25;
+
+function signatureSize({ source, display: [width, height], scale }) {
+  const factor = scale / 100 * Math.min(width / source.width, height / source.height);
+  return [source.width * factor, source.height * factor];
+}
+
+function fitSignature(item, point) {
+  const size = signatureSize(item);
+  return point.map((value, axis) => Math.max(0, Math.min(value, item.display[axis] - size[axis])));
+}
+
+function positionSignature(button, item) {
+  const [width, height] = item.display;
+  const [w, h] = signatureSize(item);
+  button.style.left = `${100 * item.point[0] / width}%`;
+  button.style.top = `${100 * item.point[1] / height}%`;
+  button.style.width = `${100 * w / width}%`;
+  button.style.height = `${100 * h / height}%`;
+}
 
 function textDialog({ title, text = "", size, apply, remove }) {
   const adding = size !== undefined;
@@ -52,7 +75,7 @@ function textDialog({ title, text = "", size, apply, remove }) {
 }
 
 export function mountEditor(root) {
-  root.innerHTML = `${pageHeading("edit-pdf", "Edit", "PDF", "Isi formulir, tempatkan teks, atau ganti tulisan langsung pada halaman PDF.")}
+  root.innerHTML = `${pageHeading("edit-pdf", "Edit", "PDF", "Isi formulir, edit teks, atau tambahkan tanda tangan pada halaman PDF.")}
     <div class="pdf-editor-grid">
       <div class="tool-stack">
         <section data-upload aria-label="Dokumen untuk diedit"></section>
@@ -63,8 +86,12 @@ export function mountEditor(root) {
               <button type="button" class="button secondary" data-mode="form" aria-pressed="true">Isi formulir</button>
               <button type="button" class="button secondary" data-mode="add" aria-pressed="false">Tambah teks</button>
               <button type="button" class="button secondary" data-mode="replace" aria-pressed="false">Ubah teks</button>
+              <button type="button" class="button secondary" data-mode="signature" aria-pressed="false">Tanda tangan</button>
             </div>
             <p class="status-text" role="status" data-mode-hint></p>
+            <div class="toolbar-actions" data-signature-tools hidden>
+              <button type="button" class="button subtle" data-new-signature>${glyph("plus")} Buat tanda tangan baru</button>
+            </div>
             <div class="toolbar-actions"><button type="button" class="button subtle" data-undo hidden>${glyph("undo")} Urungkan edit teks PDF</button></div>
             <div class="edit-download">
               <button type="button" class="button primary" data-export disabled>${glyph("download")} Unduh PDF</button>
@@ -84,12 +111,22 @@ export function mountEditor(root) {
           </div>
         </div>
         <div class="tool-panel-body">
-          <div class="tool-toolbar"><div class="toolbar-actions" role="group" aria-label="Perbesaran halaman">
-            <button type="button" class="icon-button" data-zoom-out aria-label="Perkecil">${glyph("zoom-out")}</button>
-            <output class="status-text" data-zoom></output>
-            <button type="button" class="icon-button" data-zoom-in aria-label="Perbesar">${glyph("zoom-in")}</button>
-            <button type="button" class="button subtle" data-fit>Pas lebar</button>
-          </div></div>
+          <div class="tool-toolbar">
+            <div class="toolbar-actions" role="group" aria-label="Perbesaran halaman">
+              <button type="button" class="icon-button" data-zoom-out aria-label="Perkecil">${glyph("zoom-out")}</button>
+              <output class="status-text" data-zoom></output>
+              <button type="button" class="icon-button" data-zoom-in aria-label="Perbesar">${glyph("zoom-in")}</button>
+              <button type="button" class="button subtle" data-fit>Pas lebar</button>
+            </div>
+            <button type="button" class="button secondary" data-center-signature hidden>${glyph("plus")} Tempatkan di tengah</button>
+          </div>
+          <div class="toolbar-actions signature-adjustments" data-signature-adjustments hidden>
+            <div class="field signature-size">
+              <label for="edit-signature-size">Ukuran tanda tangan</label>
+              <input type="range" id="edit-signature-size" min="5" max="100" value="${initialSignatureScale}">
+            </div>
+            <button type="button" class="button subtle danger" data-remove-signature>${glyph("trash")} Hapus tanda tangan</button>
+          </div>
           <div class="edit-stage" data-stage>
             <p class="status-text" role="status" data-page-status hidden></p>
             <div class="edit-paper" data-paper hidden>
@@ -97,6 +134,7 @@ export function mountEditor(root) {
               <div class="edit-layer" data-targets></div>
               <div class="edit-layer" data-widgets></div>
               <div class="edit-layer" data-placements></div>
+              <div class="edit-layer" data-signatures></div>
             </div>
           </div>
         </div>
@@ -110,6 +148,11 @@ export function mountEditor(root) {
   const targets = at("[data-targets]");
   const widgets = at("[data-widgets]");
   const insertions = at("[data-placements]");
+  const signatureLayer = at("[data-signatures]");
+  const signatureScale = at("#edit-signature-size");
+  const centerSignature = at("[data-center-signature]");
+  const newSignature = at("[data-new-signature]");
+  const removeSignature = at("[data-remove-signature]");
   const modeHint = at("[data-mode-hint]");
   const actionStatus = at("[data-action-status]");
   const actionError = at("[data-action-error]");
@@ -118,6 +161,8 @@ export function mountEditor(root) {
   const upload = mountUpload(at("[data-upload]"), { onFiles: receive, onRemove: remove });
   const fields = new Map();
   const placements = new Set();
+  const signatures = new Set();
+  const signatureButtons = new Map();
   let entry;
   let draft;
   let undo;
@@ -136,10 +181,31 @@ export function mountEditor(root) {
   let revision = 0;
   let savedRevision = 0;
   let fontReady;
+  let signatureSource;
+  let selectedSignature;
 
   const currentFile = () => draft ?? entry?.file;
-  const hasChanges = () => Boolean(draft || fields.size || placements.size);
+  const hasChanges = () => Boolean(draft || fields.size || placements.size || signatures.size);
   const dirty = () => Boolean(working || (hasChanges() && revision !== savedRevision));
+
+  function renderSignatureControls() {
+    const signing = mode === "signature";
+    signatureLayer.inert = !signing;
+    widgets.inert = insertions.inert = signing;
+    at("[data-signature-tools]").hidden = centerSignature.hidden = !signing;
+    at("[data-signature-adjustments]").hidden = !signing;
+    centerSignature.disabled = Boolean(working) || !viewport;
+    newSignature.disabled = Boolean(working);
+    signatureScale.disabled = removeSignature.disabled = Boolean(working) || !selectedSignature;
+    if (!signing) return;
+    const scale = selectedSignature?.scale ?? initialSignatureScale;
+    const min = Number(signatureScale.min);
+    const max = Number(signatureScale.max);
+    signatureScale.value = scale;
+    signatureScale.setAttribute("aria-valuetext", `${scale}% dari ukuran maksimum`);
+    signatureScale.style.setProperty("--fill", `${100 * (scale - min) / (max - min)}%`);
+    for (const [item, button] of signatureButtons) button.setAttribute("aria-pressed", String(item === selectedSignature));
+  }
 
   function renderControls() {
     upload.update(entry ? [entry] : [], { busy: Boolean(working), status: !entry ? working : "", error });
@@ -158,6 +224,7 @@ export function mountEditor(root) {
       button.disabled = Boolean(working);
       button.setAttribute("aria-pressed", String(mode === button.dataset.mode));
     }
+    renderSignatureControls();
   }
 
   function dropDownload() {
@@ -179,10 +246,12 @@ export function mountEditor(root) {
     textRequest?.abort();
     viewport = undefined;
     widgetCount = 0;
+    selectedSignature = undefined;
+    signatureButtons.clear();
     paper.hidden = true;
     const canvas = image.querySelector("canvas");
     if (canvas) canvas.width = canvas.height = 0;
-    for (const node of [image, widgets, targets, insertions]) node.replaceChildren();
+    for (const node of [image, widgets, targets, insertions, signatureLayer]) node.replaceChildren();
   }
 
   function closeSession() {
@@ -223,6 +292,91 @@ export function mountEditor(root) {
     insertions.replaceChildren(...placed);
   }
 
+  function pagePoint(event) {
+    const rect = paper.getBoundingClientRect();
+    return [(event.clientX - rect.left) / rect.width * viewport.width, (event.clientY - rect.top) / rect.height * viewport.height];
+  }
+
+  function showSignatures() {
+    signatureButtons.clear();
+    for (const item of signatures) {
+      if (item.number !== number) continue;
+      const button = element("button", "edit-signature");
+      button.type = "button";
+      button.setAttribute("aria-label", `Tanda tangan ${signatureButtons.size + 1}`);
+      const preview = element("img");
+      preview.src = item.source.url;
+      preview.alt = "";
+      preview.draggable = false;
+      button.append(preview);
+      button.title = "Geser atau gunakan tombol panah";
+      positionSignature(button, item);
+      signatureButtons.set(item, button);
+      let drag;
+      const select = () => { selectedSignature = item; renderSignatureControls(); };
+
+      button.addEventListener("click", select);
+      button.addEventListener("pointerdown", event => {
+        if (!event.isPrimary || event.button !== 0 || working || !viewport) return;
+        select();
+        button.focus({ preventScroll: true });
+        button.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, start: pagePoint(event), point: item.point, moved: false };
+      });
+      button.addEventListener("pointermove", event => {
+        if (drag?.id !== event.pointerId || working || !viewport || mode !== "signature") return;
+        const point = fitSignature(item, pagePoint(event).map((value, axis) => drag.point[axis] + value - drag.start[axis]));
+        if (point.every((value, axis) => value === item.point[axis])) return;
+        item.point = point;
+        positionSignature(button, item);
+        if (!drag.moved) { drag.moved = true; changed(); }
+      });
+      button.addEventListener("lostpointercapture", () => { drag = undefined; });
+      button.addEventListener("keydown", event => {
+        const direction = arrowDirections[event.key];
+        if (!direction || working) return;
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        const point = fitSignature(item, item.point.map((value, axis) => value + direction[axis] * step));
+        if (point.every((value, axis) => value === item.point[axis])) return;
+        selectedSignature = item;
+        item.point = point;
+        positionSignature(button, item);
+        changed();
+      });
+    }
+    signatureLayer.replaceChildren(...signatureButtons.values());
+    renderSignatureControls();
+  }
+
+  function releaseSignature(source) {
+    if (source && source !== signatureSource && ![...signatures].some(item => item.source === source)) URL.revokeObjectURL(source.url);
+  }
+
+  function createSignature() {
+    const documentEntry = entry;
+    openSignatureDialog(source => {
+      if (!active || documentEntry !== entry || working) throw new Error("Buka kembali alat tanda tangan pada PDF aktif.");
+      const previous = signatureSource;
+      signatureSource = { ...source, url: URL.createObjectURL(source.png) };
+      releaseSignature(previous);
+      setMode("signature");
+    });
+  }
+
+  function placeSignature([x, y]) {
+    if (!viewport || !signatureSource || working) return;
+    const item = { number, source: signatureSource, scale: initialSignatureScale,
+      display: [viewport.width, viewport.height], toPdf: invert(viewport.transform) };
+    const [width, height] = signatureSize(item);
+    item.point = fitSignature(item, [x - width / 2, y - height / 2]);
+    signatures.add(item);
+    selectedSignature = item;
+    changed();
+    showSignatures();
+    return signatureButtons.get(item);
+  }
+
   async function loadTargets() {
     textRequest?.abort();
     targets.replaceChildren();
@@ -233,6 +387,10 @@ export function mountEditor(root) {
     }
     if (mode === "add") {
       setMessage(modeHint, "Klik posisi di halaman untuk menempatkan teks.");
+      return;
+    }
+    if (mode === "signature") {
+      setMessage(modeHint, "Klik posisi di halaman untuk menempatkan tanda tangan. Seret tanda tangan untuk menggesernya.");
       return;
     }
     const request = new AbortController();
@@ -277,6 +435,7 @@ export function mountEditor(root) {
       canvas = undefined;
       widgetCount = renderWidgets(widgets, annotations, viewport, fields, collectField);
       showPlacements();
+      showSignatures();
       setMessage(status);
       paper.hidden = false;
       layout();
@@ -295,6 +454,10 @@ export function mountEditor(root) {
     draft = undo = undefined;
     fields.clear();
     placements.clear();
+    const sources = new Set([signatureSource, ...[...signatures].map(item => item.source)]);
+    for (const source of sources) if (source) URL.revokeObjectURL(source.url);
+    signatures.clear();
+    signatureSource = undefined;
     revision = savedRevision = 0;
     number = zoom = 1;
     mode = "form";
@@ -402,8 +565,10 @@ export function mountEditor(root) {
     setMessage(actionStatus, working);
     renderControls();
     try {
+      const images = [...signatures].map(item => ({ number: item.number, point: item.point, size: signatureSize(item),
+        display: item.display, toPdf: item.toPdf, png: item.source.png }));
       const { output } = await runPdfWorker({ type: "editor-export", file: currentFile(), filename: entry.file.name,
-        fields: [...fields], placements: [...placements] });
+        fields: [...fields], placements: [...placements], signatures: images });
       outputUrl = URL.createObjectURL(output.blob);
       const link = downloadLink(output, outputUrl, "Unduh PDF");
       link.addEventListener("click", () => { savedRevision = revision; });
@@ -419,15 +584,46 @@ export function mountEditor(root) {
     }
   }
 
-  for (const button of modes) button.addEventListener("click", () => {
-    mode = button.dataset.mode;
+  function setMode(value) {
+    mode = value;
+    selectedSignature = undefined;
     renderControls();
     void loadTargets();
+  }
+
+  for (const button of modes) button.addEventListener("click", () => {
+    const value = button.dataset.mode;
+    if (value === "signature" && !signatureSource) createSignature();
+    else setMode(value);
+  });
+  newSignature.addEventListener("click", createSignature);
+  centerSignature.addEventListener("click", () => {
+    if (!viewport) return;
+    const button = placeSignature([viewport.width / 2, viewport.height / 2]);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+  signatureScale.addEventListener("input", () => {
+    if (!selectedSignature || working) return;
+    selectedSignature.scale = signatureScale.valueAsNumber;
+    selectedSignature.point = fitSignature(selectedSignature, selectedSignature.point);
+    positionSignature(signatureButtons.get(selectedSignature), selectedSignature);
+    changed();
+  });
+  removeSignature.addEventListener("click", () => {
+    if (!selectedSignature || working) return;
+    const { source } = selectedSignature;
+    signatures.delete(selectedSignature);
+    selectedSignature = undefined;
+    releaseSignature(source);
+    changed();
+    showSignatures();
+    centerSignature.focus({ preventScroll: true });
   });
   paper.addEventListener("click", event => {
-    if (mode !== "add" || !viewport || event.target.closest("input, textarea, select, button")) return;
-    const rect = paper.getBoundingClientRect();
-    placeText([(event.clientX - rect.left) / rect.width * viewport.width, (event.clientY - rect.top) / rect.height * viewport.height]);
+    if (!viewport || event.target.closest("input, textarea, select, button")) return;
+    if (mode === "add") placeText(pagePoint(event));
+    if (mode === "signature") placeSignature(pagePoint(event))?.focus({ preventScroll: true });
   });
   at("[data-undo]").addEventListener("click", () => {
     draft = undo === entry.file ? undefined : undo;

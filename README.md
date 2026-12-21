@@ -27,7 +27,8 @@ Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build
 1. Buka **Edit PDF** dan pilih satu PDF. Untuk formulir interaktif, klik field pada pratinjau dan isi langsung. Pilihan, radio, dan kotak centang dapat diisi di halaman.
 2. Untuk formulir cetak atau scan, pilih **Tambah teks**, klik posisi di halaman, lalu isi teks dan atur ukuran hurufnya.
 3. Pilih **Ubah teks** untuk mengganti atau menghapus potongan teks digital. Penggantian mengikuti posisi dan ruang yang tersedia pada potongan yang dipilih. Dari tab Perbandingan di OCR, tombol **Buka Edit PDF** membuka dokumen digital di editor.
-4. Pilih **Unduh PDF** untuk menyimpan salinan. Field formulir yang diisi tetap interaktif, dan teks tambahan serta teks digital pengganti dapat dipilih di PDF hasil.
+4. Pilih **Tanda tangan**, lalu gambar dengan mouse atau jari, unggah PNG, JPG, atau WebP, atau ketik nama. Pilih **Gunakan tanda tangan**, lalu klik posisi di halaman. Tanda tangan bisa digeser, diubah ukurannya, dan ditempatkan kembali di halaman lain dalam dokumen yang sama.
+5. Pilih **Unduh PDF** untuk menyimpan salinan. Tanda tangan tertanam sebagai gambar. Field formulir yang diisi tetap interaktif, dan teks tambahan serta teks digital pengganti dapat dipilih di PDF hasil.
 
 ## Gunakan Arrange, Split, dan Merge
 

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { PDFArray, PDFDocument, PDFHexString, PDFName, degrees, rgb } from "pdf-lib";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, degrees, rgb } from "pdf-lib";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { replaceNativeText, inspectNativeText } from "../dist/edit-pdf/native.js";
 import { exportEditedPdf } from "../dist/edit-pdf/export.js";
 import { ocrAsset } from "../dist/ocr/assets.js";
-import { invert } from "../src/ocr/geometry.js";
+import { compose, invert, transformPoint } from "../src/ocr/geometry.js";
 
 const fontBytes = await readFile(new URL(ocrAsset("NotoSans-Regular.ttf")));
 const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
@@ -99,4 +99,58 @@ test("editable PDF places text in the matching position on a rotated crop", asyn
     assert.ok(Math.abs(point[0] - 60) < .1 && Math.abs(point[1] - 91.04) < .1);
     assert.deepEqual(result.getViewport({ scale: 1 }).transform, view.transform);
   });
+});
+
+test("editable PDF embeds a reusable transparent signature at the preview position on rotated crops", async () => {
+  const source = await PDFDocument.create();
+  for (const rotation of [90, 270]) {
+    const page = source.addPage([600, 500]);
+    page.setCropBox(25, 30, 530, 420);
+    page.setRotation(degrees(rotation));
+    if (rotation === 270) page.node.set(name("UserUnit"), PDFNumber.of(1.5));
+  }
+  source.addPage([400, 500]).drawText("Halaman tanpa tanda tangan", { x: 30, y: 430 });
+  const file = new File([await source.save()], "surat.pdf", { type: "application/pdf" });
+  // An asymmetric 4-by-3 image with transparent pixels.
+  const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAABHNCSVQICAgIfAhkiAAAAAFzUkdCAK7OHOkAAAAcSURBVAiZY5A09Povaej1nwEKGGEMmCATAxoAALOsBL2eAMTQAAAAAElFTkSuQmCC", "base64")], { type: "image/png" });
+  const views = await withPdf(file, async pdf => Promise.all([1, 2].map(async number => (await pdf.getPage(number)).getViewport({ scale: 1 }))));
+  const signatures = views.map((view, index) => ({ number: index + 1, png, point: [45, 72], size: [104, 78],
+    display: [view.width, view.height], toPdf: invert(view.transform) }));
+  const output = await exportEditedPdf({ file, filename: file.name, signatures });
+  assert.equal(output.name, "surat-edited.pdf");
+
+  const saved = await PDFDocument.load(await output.blob.arrayBuffer());
+  const references = saved.getPages().slice(0, 2).map(page => page.node.Resources().lookup(name("XObject"), PDFDict).values()[0]);
+  assert.equal(references[0], references[1]);
+  assert.ok(saved.context.lookup(references[0]).dict.has(name("SMask")));
+
+  await withPdf(output.blob, async pdf => {
+    assert.equal(pdf.numPages, 3);
+    for (const { number, point: [x, y], size: [width, height] } of signatures) {
+      const page = await pdf.getPage(number);
+      const { transform } = page.getViewport({ scale: 1 });
+      assert.deepEqual(transform, views[number - 1].transform);
+      const { fnArray, argsArray } = await page.getOperatorList();
+      const image = fnArray.indexOf(OPS.paintImageXObject);
+      assert.ok(image >= 0);
+      let toViewport = transform;
+      const graphicsState = [];
+      for (let index = 0; index < image; index += 1) {
+        if (fnArray[index] === OPS.save) graphicsState.push(toViewport);
+        if (fnArray[index] === OPS.restore) toViewport = graphicsState.pop();
+        if (fnArray[index] === OPS.transform) toViewport = compose(toViewport, argsArray[index]);
+      }
+      for (const [corner, expected] of [[[0, 1], [x, y]], [[1, 1], [x + width, y]], [[0, 0], [x, y + height]]]) {
+        const actual = transformPoint(toViewport, corner);
+        assert.ok(actual.every((value, axis) => Math.abs(value - expected[axis]) < .001),
+          `Page ${number} corner ${corner} rendered at ${actual}, expected ${expected}.`);
+      }
+    }
+    const last = await (await pdf.getPage(3)).getOperatorList();
+    assert.ok(!last.fnArray.includes(OPS.paintImageXObject));
+    assert.equal(await pageText(pdf, 3), "Halaman tanpa tanda tangan");
+  });
+
+  await assert.rejects(exportEditedPdf({ file, filename: file.name,
+    signatures: [{ ...signatures[0], point: [views[0].width - 20, 72] }] }), /melewati tepi halaman/);
 });

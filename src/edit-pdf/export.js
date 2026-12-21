@@ -91,18 +91,40 @@ function insertText(pdf, placement, font, supports) {
   });
 }
 
-export async function exportEditedPdf({ file, filename, fields, placements }, { fontBytes } = {}) {
+async function insertSignatures(pdf, signatures) {
+  const images = new Map();
+  for (const { number, png, point: [x, y], size: [width, height], display: [pageWidth, pageHeight], toPdf } of signatures) {
+    const tolerance = 1e-6;
+    if (!Number.isInteger(number) || number < 1 || number > pdf.getPageCount()) throw new Error("Halaman tanda tangan tidak ditemukan.");
+    if (![x, y, width, height, pageWidth, pageHeight, ...toPdf].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 ||
+        x + width > pageWidth + tolerance || y + height > pageHeight + tolerance) {
+      throw new Error(`Tanda tangan pada halaman ${number} melewati tepi halaman.`);
+    }
+    if (!images.has(png)) images.set(png, await pdf.embedPng(await png.arrayBuffer()));
+    const [a, b, c, d] = toPdf;
+    const [left, bottom] = transformPoint(toPdf, [x, y + height]);
+    pdf.getPage(number - 1).drawImage(images.get(png), {
+      x: left, y: bottom, width: width * Math.hypot(a, b), height: height * Math.hypot(c, d),
+      rotate: degrees(Math.atan2(b, a) * 180 / Math.PI),
+    });
+  }
+}
+
+export async function exportEditedPdf({ file, filename, fields = [], placements = [], signatures = [] }, { fontBytes } = {}) {
   const name = `${pdfStem(filename)}-edited.pdf`;
-  if (!fields.length && !placements.length) return { name, blob: file };
+  if (!fields.length && !placements.length && !signatures.length) return { name, blob: file };
 
   const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
-  const [{ default: fontkit }, bytes] = await Promise.all([import(ocrAsset("fontkit.mjs")), editorFontBytes(fontBytes)]);
-  pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(bytes, { subset: !fields.length });
-  const characters = new Set(font.getCharacterSet());
-  const supports = value => [...value].every(character => character === "\n" || characters.has(character.codePointAt(0)));
-  if (fields.length) fillForm(pdf, fields, font, supports);
-  for (const placement of placements) insertText(pdf, placement, font, supports);
+  if (fields.length || placements.length) {
+    const [{ default: fontkit }, bytes] = await Promise.all([import(ocrAsset("fontkit.mjs")), editorFontBytes(fontBytes)]);
+    pdf.registerFontkit(fontkit);
+    const font = await pdf.embedFont(bytes, { subset: !fields.length });
+    const characters = new Set(font.getCharacterSet());
+    const supports = value => [...value].every(character => character === "\n" || characters.has(character.codePointAt(0)));
+    if (fields.length) fillForm(pdf, fields, font, supports);
+    for (const placement of placements) insertText(pdf, placement, font, supports);
+  }
+  await insertSignatures(pdf, signatures);
   const data = await pdf.save({ addDefaultPage: false, updateFieldAppearances: false });
   return { name, blob: new Blob([data], { type: "application/pdf" }) };
 }
