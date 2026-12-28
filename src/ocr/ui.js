@@ -7,7 +7,11 @@ import { mountDocumentThumbnail } from "./preview.js";
 import { hasVisualEdits, retainVisualEdits } from "./visual-edit.js";
 import { mountWorkspace } from "./workspace.js";
 
-const fileTypes = ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
+const clipboardExtensions = new Map([
+  ["application/pdf", "pdf"], ["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"],
+]);
+const fileTypes = [".pdf", ".jpg", ".jpeg", ".png", ".webp", ...clipboardExtensions.keys()].join(",");
+const pasteHint = "Salin gambar atau PDF, lalu tekan Ctrl+V atau ⌘V di Mac.";
 const phases = {
   pending: "Menunggu", loading: "Memuat dokumen", ready: "Siap diproses", working: "Sedang diproses",
   done: "Selesai", failed: "Gagal", partial: "Selesai sebagian", canceled: "Dibatalkan",
@@ -41,11 +45,17 @@ function viewMarkup() {
               <span class="dropzone-icon">${glyph("upload")}</span>
               <p class="dropzone-title">Seret dokumen ke sini</p>
               <p class="dropzone-hint">Pilih PDF atau gambar yang ingin diekstrak teksnya.</p>
-              <button class="button primary choose-button" type="button" data-choose>${glyph("plus")} Pilih File</button>
+              <div class="toolbar-actions ocr-intake-actions">
+                <button class="button primary" type="button" data-choose>${glyph("plus")} Pilih File</button>
+                <button class="button secondary" type="button" data-paste>Tempel</button>
+              </div>
               <p class="dropzone-hint ocr-file-hint">PDF, JPG, PNG, WEBP</p>
             </div>
             <div class="ocr-more toolbar-actions" data-more hidden>
-              <button class="button secondary" type="button" data-add>${glyph("plus")} Tambah file</button>
+              <div class="toolbar-actions">
+                <button class="button secondary" type="button" data-add>${glyph("plus")} Tambah file</button>
+                <button class="button secondary" type="button" data-paste>Tempel</button>
+              </div>
               <button class="button subtle danger" type="button" data-clear>Kosongkan daftar</button>
             </div>
           </div>
@@ -136,6 +146,7 @@ export async function mountOcr(root, onTransfer) {
   const fileRangeInput = at("#ocr-file-range");
   const fieldset = at("[data-settings]");
   const input = at("[data-input]");
+  const pasteButtons = [...root.querySelectorAll("[data-paste]")];
   const replacement = at("[data-replacement]");
   const startButton = at("[data-start]");
   const progress = at("[data-progress]");
@@ -154,6 +165,7 @@ export async function mountOcr(root, onTransfer) {
   let batch;
   let blockedModel = "";
   let textLayout = "paragraphs";
+  let clipboardRead;
 
   const activeEntry = () => entries.find(entry => entry.id === activeId);
   const readyEntry = () => activeEntry()?.pageCount ? activeEntry() : undefined;
@@ -272,6 +284,66 @@ export async function mountOcr(root, onTransfer) {
       inspection = false;
       activeId ??= incoming[0]?.id;
       render();
+    }
+  }
+
+  function receivePastedFiles(files) {
+    if (locked()) {
+      setMessage(at("[data-intake-error]"), "Tempel ulang setelah pemrosesan atau ekspor selesai.");
+      return;
+    }
+    void receive(files);
+  }
+
+  function onPaste(event) {
+    const data = event.clipboardData;
+    if (event.defaultPrevented || !data || document.querySelector(".tool-dialog[open]")) return;
+    const files = [...data.files];
+    if (!files.length) {
+      for (const item of data.items ?? []) {
+        const file = item.kind === "file" ? item.getAsFile() : null;
+        if (file) files.push(file);
+      }
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    clipboardRead = undefined;
+    receivePastedFiles(files);
+  }
+
+  async function pasteFromClipboard() {
+    if (locked() || clipboardRead) return;
+    if (typeof navigator.clipboard?.read !== "function") {
+      setMessage(at("[data-intake-error]"), pasteHint);
+      return;
+    }
+
+    const request = Symbol();
+    clipboardRead = request;
+    setMessage(at("[data-intake-error]"));
+    render();
+    try {
+      const items = await navigator.clipboard.read();
+      if (clipboardRead !== request) return;
+      const files = [];
+      for (const item of items) {
+        const type = item.types.find(value => clipboardExtensions.has(value.replace(/^web /u, "")));
+        if (!type) continue;
+        const mime = type.replace(/^web /u, "");
+        const extension = clipboardExtensions.get(mime);
+        const blob = await item.getType(type);
+        if (blob.size) files.push(new File([blob], `Clipboard ${nextId + files.length + 1}.${extension}`, { type: mime }));
+      }
+      if (clipboardRead !== request) return;
+      if (files.length) receivePastedFiles(files);
+      else setMessage(at("[data-intake-error]"), pasteHint);
+    } catch {
+      if (clipboardRead === request) setMessage(at("[data-intake-error]"), pasteHint);
+    } finally {
+      if (clipboardRead === request) {
+        clipboardRead = undefined;
+        render();
+      }
     }
   }
 
@@ -517,6 +589,7 @@ export async function mountOcr(root, onTransfer) {
     at("[data-more]").hidden = !count;
     input.disabled = replacement.disabled = busy;
     for (const name of ["choose", "add", "clear"]) at(`[data-${name}]`).disabled = busy;
+    for (const button of pasteButtons) button.disabled = busy || Boolean(clipboardRead);
     fieldset.disabled = busy;
     langInput.disabled = presetInput.disabled = modeInput.value === "digital";
     for (const control of at("[data-advanced]").querySelectorAll("input, select")) control.disabled = modeInput.value === "digital";
@@ -554,6 +627,7 @@ export async function mountOcr(root, onTransfer) {
         progress.removeAttribute("value");
         processingMessage.textContent = "Menyiapkan antrean OCR…";
       } else if (inspection) processingMessage.textContent = "Memeriksa file yang dipilih…";
+      else if (clipboardRead) processingMessage.textContent = "Membaca clipboard…";
       else if (blockedModel && modeInput.value !== "digital") processingMessage.textContent = blockedModel;
       else if (tasks.length) {
         const pages = tasks.reduce((total, task) => total + task.pages.length, 0);
@@ -567,6 +641,7 @@ export async function mountOcr(root, onTransfer) {
   }
 
   bindPdfPicker({ zone: at("[data-drop]"), input, buttons: [at("[data-choose]"), at("[data-add]")], onFiles: receive, isLocked: locked });
+  for (const button of pasteButtons) button.addEventListener("click", () => void pasteFromClipboard());
   replacement.addEventListener("change", () => {
     const [file] = replacement.files;
     replacement.value = "";
@@ -604,8 +679,15 @@ export async function mountOcr(root, onTransfer) {
     activate(value) {
       active = value;
       workspace.activate(value);
-      if (active) render();
-      else { renderCards(); exportsUi.deactivate(); }
+      if (active) {
+        document.addEventListener("paste", onPaste);
+        render();
+      } else {
+        document.removeEventListener("paste", onPaste);
+        clipboardRead = undefined;
+        renderCards();
+        exportsUi.deactivate();
+      }
     },
   };
 }

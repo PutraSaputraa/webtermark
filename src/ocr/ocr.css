@@ -5,6 +5,7 @@
 }
 
 .ocr-file-hint { margin-top: .42rem; }
+.ocr-intake-actions { justify-content: center; margin-top: .75rem; }
 .ocr-privacy { margin-top: .6rem; }
 .ocr-more { justify-content: space-between; padding: .54rem; }
 .ocr-files { display: grid; gap: .38rem; max-height: 24rem; overflow-y: auto; }
