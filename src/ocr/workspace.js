@@ -35,9 +35,12 @@ export function mountWorkspace(root, callbacks) {
       </div>
       <p class="status-text" role="status" data-search-message hidden></p>
       <div class="ocr-text-toolbar toolbar-actions">
+        <label class="ocr-compact-field">Format OCR
+          <select data-text-layout><option value="paragraphs">Paragraf rapi</option><option value="lines">Per baris</option></select>
+        </label>
         <button type="button" class="icon-button" data-undo aria-label="Urungkan koreksi teks" title="Urungkan">${glyph("undo")}</button>
         <button type="button" class="icon-button" data-redo aria-label="Ulangi koreksi teks" title="Ulangi">${glyph("redo")}</button>
-        <button type="button" class="button subtle" data-reset-text>Kembalikan teks awal</button>
+        <button type="button" class="button subtle" data-reset-text>Atur ulang suntingan</button>
         <label class="ocr-compact-field">Ukuran
           <select data-text-size aria-label="Ukuran teks hasil"><option>14</option><option selected>16</option><option>19</option><option>22</option></select>
         </label>
@@ -45,6 +48,7 @@ export function mountWorkspace(root, callbacks) {
       </div>
       <label class="sr-only" for="ocr-text">Teks hasil halaman</label>
       <textarea id="ocr-text" class="ocr-textarea" spellcheck="false" placeholder="Hasil halaman yang sudah diproses akan muncul di sini."></textarea>
+      <p class="field-hint" data-edited-layout hidden>Tata letak halaman ini mengikuti suntingan teks.</p>
       <p class="field-hint">Suntingan bebas berlaku untuk TXT. Untuk PDF yang dapat dicari, koreksi kata di tab Perbandingan.</p>
       <div class="toolbar-actions ocr-copy-actions">
         <button type="button" class="button secondary" data-copy-selection>Salin teks terpilih</button>
@@ -92,6 +96,7 @@ export function mountWorkspace(root, callbacks) {
   const previewSlot = at("[data-preview]");
   const compareSlot = at("[data-compare-preview]");
   const textarea = at("#ocr-text");
+  const layoutInput = at("[data-text-layout]");
   const search = at("#ocr-search");
   const confidence = at("[data-confidence]");
   const low = at("[data-low]");
@@ -152,16 +157,20 @@ export function mountWorkspace(root, callbacks) {
 
   function renderText() {
     const record = result();
-    const text = resultText(record);
+    const { entry, textLayout, busy } = current;
+    const text = resultText(record, { layout: textLayout });
     if (textarea.value !== text) textarea.value = text;
-    textarea.readOnly = !record || current.busy;
-    const summary = record ? recognitionStats([record]) : null;
+    textarea.readOnly = !record || busy;
+    layoutInput.value = textLayout;
+    layoutInput.disabled = !entry?.results.size || busy;
+    at("[data-edited-layout]").hidden = record?.editedText === undefined;
+    const summary = record ? recognitionStats([record], textLayout) : null;
     const mode = record?.method === "digital" ? "Teks digital" : record?.method === "mixed" ? "OCR dan teks digital" : "OCR";
     at("[data-text-meta]").textContent = summary
       ? `${mode} · ${summary.words} kata · ${summary.characters} karakter · ${(summary.duration / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} dtk${summary.confidence === null ? "" : ` · Keyakinan ${Math.round(summary.confidence)}%`}`
       : current?.entry?.results.get(current.page)?.error ?? "Halaman ini menunggu pemrosesan.";
     at("[data-copy-page]").disabled = !text.trim();
-    at("[data-copy-all]").disabled = !current.entry || !documentText(current.entry).trim();
+    at("[data-copy-all]").disabled = !entry || !orderedResults(entry).some(([, item]) => resultText(item, { layout: textLayout }).trim());
     at("[data-copy-selection]").disabled = textarea.selectionStart === textarea.selectionEnd || !text;
     txtPage.hidden = !text.trim();
     at("[data-search]").disabled = !current.entry || !current.entry.results.size;
@@ -316,11 +325,11 @@ export function mountWorkspace(root, callbacks) {
   function searchNext() {
     const value = search.value.trim().toLocaleLowerCase("id-ID");
     if (!value || !current.entry) return;
-    const key = `${current.entry.id}:${value}`;
+    const key = `${current.entry.id}:${current.textLayout}:${value}`;
     if (queryKey !== key) { queryPosition = 0; queryKey = key; }
     const matches = [];
     for (const [number, record] of orderedResults(current.entry)) {
-      const text = resultText(record).toLocaleLowerCase("id-ID");
+      const text = resultText(record, { layout: current.textLayout }).toLocaleLowerCase("id-ID");
       for (let index = text.indexOf(value); index !== -1; index = text.indexOf(value, index + value.length)) matches.push({ number, index });
     }
     if (!matches.length) {
@@ -353,11 +362,16 @@ export function mountWorkspace(root, callbacks) {
   at("[data-undo]").addEventListener("click", () => travelHistory(-1));
   at("[data-redo]").addEventListener("click", () => travelHistory(1));
   at("[data-reset-text]").addEventListener("click", () => replaceText(result(), null));
+  layoutInput.addEventListener("change", () => {
+    queryKey = "";
+    setMessage(at("[data-search-message]"));
+    callbacks.onTextLayout(layoutInput.value);
+  });
   at("[data-text-size]").addEventListener("change", event => { textarea.style.fontSize = `${event.target.value}px`; });
   at("[data-wrap]").addEventListener("change", event => { textarea.wrap = event.target.checked ? "soft" : "off"; });
   at("[data-copy-selection]").addEventListener("click", () => void copy(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)));
   at("[data-copy-page]").addEventListener("click", () => void copy(textarea.value));
-  at("[data-copy-all]").addEventListener("click", () => void copy(documentText(current.entry)));
+  at("[data-copy-all]").addEventListener("click", () => void copy(documentText(current.entry, { layout: current.textLayout })));
   at("[data-search]").addEventListener("click", searchNext);
   search.addEventListener("keydown", event => { if (event.key === "Enter") searchNext(); });
   confidence.addEventListener("change", renderWords);

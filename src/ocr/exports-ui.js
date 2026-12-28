@@ -3,7 +3,7 @@ import { createSearchable, txtOutput, zipOutputs } from "./export-client.js";
 import { documentText, orderedResults, uniqueNames } from "./model.js";
 import { hasVisualEdits } from "./visual-edit.js";
 
-export function mountExports(host, { getEntry, getEntries, selection, blocked, onState, onNew, onTransfer }) {
+export function mountExports(host, { getEntry, getEntries, selection, getTextLayout, blocked, onState, onNew, onTransfer }) {
   host.innerHTML = `<div class="panel-heading">${panelTitle("download", "Ekspor hasil OCR")}</div>
     <div class="tool-panel-body ocr-exports-body">
       <p class="status-text" data-export-doc></p>
@@ -17,7 +17,7 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
       <details class="ocr-disclosure">
         <summary>Pengaturan ekspor</summary>
         <div class="ocr-export-settings">
-          <div class="field"><label for="ocr-txt-source">Isi TXT</label><select id="ocr-txt-source"><option value="edited">Teks yang sudah dikoreksi</option><option value="original">Hasil OCR awal</option></select></div>
+          <div class="field"><label for="ocr-txt-source">Isi TXT</label><select id="ocr-txt-source"><option value="edited">Teks dari tab Hasil Teks</option><option value="original">Hasil OCR awal</option></select></div>
           <div class="ocr-check-pair">
             <label class="ocr-check"><input type="checkbox" data-page-numbers> Sertakan nomor halaman pada TXT</label>
             <label class="ocr-check"><input type="checkbox" data-delimiters> Pisahkan halaman TXT dengan garis</label>
@@ -66,6 +66,7 @@ export function mountExports(host, { getEntry, getEntries, selection, blocked, o
 
   const txtSettings = () => ({
     original: at("#ocr-txt-source").value === "original",
+    layout: getTextLayout(),
     pageNumbers: at("[data-page-numbers]").checked,
     separators: at("[data-delimiters]").checked,
   });

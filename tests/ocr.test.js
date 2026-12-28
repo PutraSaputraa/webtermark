@@ -61,6 +61,41 @@ test("edited TXT remains separate from original text, digital text has no confid
   assert.deepEqual(uniqueNames([{ name: "hasil.txt" }, { name: "Hasil.txt" }]).map(output => output.name), ["hasil.txt", "Hasil-2.txt"]);
 });
 
+test("OCR paragraphs reflow in TXT while lists, aligned rows and page boundaries stay separate", () => {
+  const originalText = "Ringkasan kegiatan\nselama Januari.\n\n1. Periksa catatan\n2. Simpan dokumen\n\nTanggal   Status\nJanuari   Selesai";
+  const paragraphs = "Ringkasan kegiatan selama Januari.\n\n1. Periksa catatan\n2. Simpan dokumen\n\nTanggal   Status\nJanuari   Selesai";
+  const digitalText = "Judul dokumen digital\nNama dan alamat";
+  const entry = {
+    results: new Map([
+      [1, { method: "ocr", originalText, words: [] }],
+      [2, { method: "digital", originalText: digitalText, words: [] }],
+    ]),
+  };
+  assert.equal(documentText(entry), `${paragraphs}\n\n${digitalText}`);
+  assert.equal(documentText(entry, { page: 1, pageNumbers: true }), `Halaman 1\n${paragraphs}`);
+  assert.equal(documentText(entry, { page: 1, layout: "lines" }), originalText);
+  assert.equal(documentText(entry, { page: 1, original: true }), originalText);
+});
+
+test("OCR paragraph layout follows word corrections and preserves free-text edits", () => {
+  const originalText = "Arsip\nbulanan\n\nNama   Status\nAyu    Selesai\n\nDiper-\niksa";
+  const result = {
+    method: "ocr", originalText,
+    words: [
+      word("Arsip", "Laporan"), { ...word("bulanan"), line: 2 },
+      { ...word("Nama"), line: 3, paragraph: 2 }, { ...word("Status"), line: 3, paragraph: 2 },
+      { ...word("Ayu"), line: 4, paragraph: 2 }, { ...word("Selesai"), line: 4, paragraph: 2 },
+      { ...word("Diper-"), line: 5, paragraph: 3 }, { ...word("iksa"), line: 6, paragraph: 3 },
+    ],
+  };
+  const entry = { results: new Map([[1, result]]) };
+  assert.equal(documentText(entry), "Laporan bulanan\n\nNama Status\nAyu Selesai\n\nDiper-\niksa");
+  assert.equal(documentText(entry, { layout: "lines" }), "Laporan\nbulanan\n\nNama Status\nAyu Selesai\n\nDiper-\niksa");
+  result.editedText = "Laporan\nuntuk bulan ini";
+  assert.equal(documentText(entry), result.editedText);
+  assert.equal(documentText(entry, { original: true }), originalText);
+});
+
 test("searchable PDF preserves rotated crop boxes, unselected pages and corrected Unicode text", async () => {
   const source = await PDFDocument.create();
   source.addPage([320, 480]).drawText("Digital source remains", { x: 40, y: 120 });

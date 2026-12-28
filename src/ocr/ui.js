@@ -153,6 +153,7 @@ export async function mountOcr(root, onTransfer) {
   let running;
   let batch;
   let blockedModel = "";
+  let textLayout = "paragraphs";
 
   const activeEntry = () => entries.find(entry => entry.id === activeId);
   const readyEntry = () => activeEntry()?.pageCount ? activeEntry() : undefined;
@@ -178,6 +179,7 @@ export async function mountOcr(root, onTransfer) {
 
   const exportsUi = mountExports(at("[data-exports]"), {
     getEntry: readyEntry, getEntries: () => entries, selection: entry => selectedPages(entry, true),
+    getTextLayout: () => textLayout,
     blocked: () => inspection || Boolean(job), onState: render, onNew: clearAll, onTransfer,
   });
 
@@ -195,6 +197,12 @@ export async function mountOcr(root, onTransfer) {
       if (!entry || number < 1 || number > entry.pageCount) return;
       entry.page = number;
       renderWorkspace(follow);
+    },
+    onTextLayout(layout) {
+      textLayout = layout;
+      renderWorkspace();
+      renderSummary();
+      exportsUi.render();
     },
     onTextEdited() {
       const entry = readyEntry();
@@ -469,7 +477,7 @@ export async function mountOcr(root, onTransfer) {
   function renderWorkspace(follow = false) {
     const entry = readyEntry();
     workspace.update({ entry, page: entry?.page ?? 0, settings: settings(), pages: entry ? selectedPages(entry).pages : [], scope: scopeInput.value,
-      busy: locked(), runningPage: running && running.entry === entry ? running.number : undefined }, follow);
+      busy: locked(), textLayout, runningPage: running && running.entry === entry ? running.number : undefined }, follow);
   }
 
   function renderSummary() {
@@ -477,7 +485,7 @@ export async function mountOcr(root, onTransfer) {
     const panel = at("[data-summary]");
     panel.hidden = !batch && !processed.length;
     if (panel.hidden) return;
-    const values = recognitionStats(processed);
+    const values = recognitionStats(processed, textLayout);
     const completion = at(".ocr-completion");
     let message = "OCR berhasil diselesaikan";
     if (batch?.errors) message = batch.completed === batch.errors ? "OCR gagal. Periksa pesan galat pada halaman." : "OCR selesai sebagian. Periksa halaman yang gagal.";

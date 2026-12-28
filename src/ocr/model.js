@@ -41,12 +41,35 @@ export function orderedResults(document) {
   return [...document.results.entries()].sort(([a], [b]) => a - b).filter(([, result]) => !result.error);
 }
 
-export function resultText(result, original = false) {
+const paragraphBreak = /\r?\n(?:[ \t]*\r?\n)+/u;
+const lineBreak = /\r?\n/u;
+const listMarker = /^[ \t]*(?:[-*+•◦▪]|\(?\d+[.)]|\(?[a-z][.)])[ \t]/iu;
+const columnGap = /\S(?: {3,}|\t)[ \t]*\S/u;
+const trailingHyphen = /[-\u00ad][ \t]*$/u;
+
+function reflowParagraphs(text, originalText) {
+  const paragraphs = text.split(paragraphBreak);
+  const source = text === originalText ? paragraphs : originalText.split(paragraphBreak);
+  if (paragraphs.length !== source.length) return text;
+
+  return paragraphs.map((paragraph, index) => {
+    const lines = paragraph.split(lineBreak);
+    if (lines.length < 2) return paragraph;
+    const sourceLines = source === paragraphs ? lines : source[index].split(lineBreak);
+    if (lines.length !== sourceLines.length || sourceLines.some(line => listMarker.test(line) || columnGap.test(line) || trailingHyphen.test(line))) {
+      return paragraph;
+    }
+    return lines.map(line => line.trim()).join(" ");
+  }).join("\n\n");
+}
+
+export function resultText(result, { original = false, layout = "paragraphs" } = {}) {
   if (!result || result.error) return "";
   if (original) return result.originalText;
   if (result.editedText !== undefined) return result.editedText;
-  if (!result.words.some(word => word.edited !== undefined)) return result.originalText;
-  return wordsToText(result.words);
+  const corrected = result.words.some(word => word.edited !== undefined);
+  const text = corrected ? wordsToText(result.words) : result.originalText;
+  return layout === "paragraphs" && result.method === "ocr" ? reflowParagraphs(text, result.originalText) : text;
 }
 
 export function wordsToText(words, edited = true) {
@@ -62,15 +85,15 @@ export function wordsToText(words, edited = true) {
   return output;
 }
 
-export function documentText(entry, { page, original = false, pageNumbers = false, separators = false } = {}) {
+export function documentText(entry, { page, original = false, layout, pageNumbers = false, separators = false } = {}) {
   const results = typeof page === "number" ? [[page, entry.results.get(page)]] : orderedResults(entry);
   return results.map(([number, result]) => {
-    const text = resultText(result, original);
+    const text = resultText(result, { original, layout });
     return pageNumbers ? `Halaman ${number}\n${text}` : text;
   }).join(separators ? "\n\n--------\n\n" : "\n\n");
 }
 
-export function recognitionStats(results) {
+export function recognitionStats(results, layout) {
   let confidenceSum = 0;
   let confidenceCount = 0;
   let words = 0;
@@ -78,7 +101,7 @@ export function recognitionStats(results) {
   let review = 0;
   let duration = 0;
   for (const result of results) {
-    const text = resultText(result);
+    const text = resultText(result, { layout });
     words += text.match(/[^\s]+/gu)?.length ?? 0;
     characters += Array.from(text).length;
     duration += result.duration || 0;
