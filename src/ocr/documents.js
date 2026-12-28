@@ -1,5 +1,6 @@
 import { AnnotationMode, OPS } from "../vendor/pdf.min.mjs";
 import { createPdfSession } from "../pdf-renderer.js";
+import { digitalParagraphLayout, taggedTextBlocks } from "./digital-layout.js";
 import { bounds, compose, coversWord, invert, normalizedPdfMap, recognitionGeometry, rectangle, transformPoint } from "./geometry.js";
 import { canceled, createPreparer, createRecognizer } from "./engine.js";
 import { quality, wordsToText } from "./model.js";
@@ -81,9 +82,11 @@ export async function renderOriginal(entry, number, { session, signal, preset, p
   }
 }
 
-function nativeWords(items, normalized) {
+function nativeWords(items, normalized, blocks) {
   const words = [];
   const areas = [];
+  const wordMarks = [];
+  const marks = [];
   let line = 0;
   let previous;
   let useful = 0;
@@ -91,6 +94,11 @@ function nativeWords(items, normalized) {
   let content = false;
 
   for (const item of items) {
+    if (item.type === "endMarkedContent") marks.pop();
+    else if (item.type === "beginMarkedContent" || item.type === "beginMarkedContentProps") {
+      const parent = marks.at(-1);
+      marks.push({ block: blocks.get(item.id) ?? parent?.block, artifact: Boolean(parent?.artifact || item.tag === "Artifact") });
+    }
     if (typeof item.str !== "string") continue;
     const text = item.str.trim();
     if (!text) {
@@ -117,12 +125,13 @@ function nativeWords(items, normalized) {
       const last = (match.index + match[0].length) / item.str.length * width;
       const quad = [point(first, height), point(last, height), point(last, -height * .18), point(first, -height * .18)];
       words.push({ text: match[0], quad, line: `digital-${line}`, paragraph: "digital", kind: "digital", confidence: null });
+      wordMarks.push(marks.at(-1));
     }
     if (item.hasEOL) { line += 1; previous = undefined; }
     else previous = baseline;
   }
 
-  return { words, areas, useful, suspect, content };
+  return { words, areas, useful, suspect, content, paragraphLayout: digitalParagraphLayout(words, wordMarks) };
 }
 
 function pageContent({ fnArray, argsArray }, normalized) {
@@ -153,7 +162,11 @@ function pageContent({ fnArray, argsArray }, normalized) {
 export async function assessPage(page) {
   const view = page.getViewport({ scale: 1 });
   const normalized = compose([1 / view.width, 0, 0, 1 / view.height, 0, 0], view.transform);
-  const native = nativeWords((await page.getTextContent()).items, normalized);
+  const [{ items }, structure] = await Promise.all([
+    page.getTextContent({ includeMarkedContent: true }),
+    page.getStructTree().catch(() => null),
+  ]);
+  const native = nativeWords(items, normalized, taggedTextBlocks(structure));
   const area = native.areas.reduce((total, box) => total + (box.x1 - box.x0) * (box.y1 - box.y0), 0);
   let imageArea = 0;
   let hasTextLayer = native.content;
@@ -243,7 +256,7 @@ async function processPage(entry, number, session, settings, recognizer, prepare
 
   if (settings.mode === "digital" || (settings.mode === "auto" && assessed?.type === "digital")) {
     const words = assessed?.words ?? [];
-    return { words, originalText: wordsToText(words, false), method: "digital", type: assessed?.type ?? "image", hasTextLayer: assessed?.hasTextLayer ?? false,
+    return { words, originalText: wordsToText(words, false), paragraphLayout: assessed?.paragraphLayout, method: "digital", type: assessed?.type ?? "image", hasTextLayer: assessed?.hasTextLayer ?? false,
       toPdf: assessed?.toPdf ?? null, duration: performance.now() - start, review: !words.length };
   }
 

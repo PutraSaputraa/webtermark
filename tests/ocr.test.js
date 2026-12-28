@@ -6,8 +6,9 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { ocrAsset } from "../dist/ocr/assets.js";
 import { exportSearchablePdf } from "../dist/ocr/searchable.js";
 import { exportArranged, exportMerged, exportSplit } from "../dist/pdf-edit.js";
+import { digitalParagraphLayout, taggedTextBlocks } from "../src/ocr/digital-layout.js";
 import { compose, invert, normalizedPdfMap, recognitionGeometry, rotateImage, transformPoint } from "../src/ocr/geometry.js";
-import { choosePages, documentText, recognitionStats, uniqueNames } from "../src/ocr/model.js";
+import { choosePages, documentText, recognitionStats, resultText, uniqueNames, wordsToText } from "../src/ocr/model.js";
 import { planVisualEdit, retainVisualEdits } from "../src/ocr/visual-edit.js";
 
 const fontBytes = await readFile(new URL(ocrAsset("NotoSans-Regular.ttf")));
@@ -30,6 +31,17 @@ async function pageText(pdf, number) {
 
 function word(text, edited, confidence = 95) {
   return { text, edited, kind: "ocr", confidence, line: 1, paragraph: 1, baseline: [[.2, .32], [.45, .32], [.2, .26]] };
+}
+
+function digitalWords(text, line, top, left = .1, width = .76) {
+  return [...text.matchAll(/\S+/gu)].map(match => {
+    const x0 = left + match.index / text.length * width;
+    const x1 = x0 + match[0].length / text.length * width;
+    return {
+      text: match[0], line, paragraph: "digital", kind: "digital",
+      quad: [[x0, top], [x1, top], [x1, top + .018], [x0, top + .018]],
+    };
+  });
 }
 
 test("page selections validate per document and correctly apply open-ended ranges", () => {
@@ -94,6 +106,54 @@ test("OCR paragraph layout follows word corrections and preserves free-text edit
   result.editedText = "Laporan\nuntuk bulan ini";
   assert.equal(documentText(entry), result.editedText);
   assert.equal(documentText(entry, { original: true }), originalText);
+});
+
+test("tagged PDF text joins visual wraps within paragraphs and list items", () => {
+  const content = id => ({ type: "content", id });
+  const blocks = taggedTextBlocks({ role: "Document", children: [
+    { role: "H1", children: [content("heading")] },
+    { role: "P", children: [content("intro")] },
+    { role: "P", children: [content("details")] },
+    { role: "L", children: [
+      { role: "LI", children: [{ role: "Lbl", children: [content("bullet")] }, { role: "LBody", children: [content("item")] }] },
+      { role: "LI", children: [content("next-item")] },
+    ] },
+    { role: "Table", children: [{ role: "TR", children: [content("table")] }] },
+  ] });
+  const rows = [
+    { words: digitalWords("1", 0, .95, .49, .02), mark: { artifact: true } },
+    { words: digitalWords("Ringkasan", 1, .08, .1, .24), mark: { block: blocks.get("heading") } },
+    { words: digitalWords("kegiatan", 2, .101, .1, .2), mark: { block: blocks.get("heading") } },
+    { words: digitalWords("Laporan telah disusun secara", 3, .14), mark: { block: blocks.get("intro") } },
+    { words: digitalWords("komprehensif.", 4, .161, .1, .19), mark: { block: blocks.get("intro") } },
+    { words: digitalWords("Masukan ditulis di bawah ini.", 5, .183, .1, .33), mark: { block: blocks.get("details") } },
+    { words: digitalWords("•", 6, .23, .11, .01), mark: { block: blocks.get("bullet") } },
+    { words: digitalWords("Tinjau semua dokumen", 6, .23, .13, .74), mark: { block: blocks.get("item") } },
+    { words: digitalWords("yang relevan.", 7, .251, .13, .14), mark: { block: blocks.get("item") } },
+    { words: digitalWords("• Tetapkan tenggat.", 8, .272, .11, .25), mark: { block: blocks.get("next-item") } },
+    { words: digitalWords("Nama Status", 9, .31), mark: { block: blocks.get("table") } },
+    { words: digitalWords("Ayu Selesai", 10, .331), mark: { block: blocks.get("table") } },
+  ];
+  const words = rows.flatMap(row => row.words);
+  const marks = rows.flatMap(row => row.words.map(() => row.mark));
+  const record = { words, originalText: wordsToText(words), paragraphLayout: digitalParagraphLayout(words, marks) };
+  assert.equal(resultText(record), "Ringkasan kegiatan\n\nLaporan telah disusun secara komprehensif.\n\nMasukan ditulis di bawah ini.\n\n• Tinjau semua dokumen yang relevan.\n• Tetapkan tenggat.\n\nNama Status\nAyu Selesai");
+  assert.match(resultText(record, { layout: "lines" }), /^1\nRingkasan\nkegiatan/u);
+  words.find(word => word.text === "komprehensif.").edited = "lengkap.";
+  assert.match(resultText(record), /telah disusun secara lengkap\./u);
+  assert.match(resultText(record, { original: true }), /secara\nkomprehensif\./u);
+});
+
+test("untagged PDF text uses line geometry without folding columns", () => {
+  const words = [
+    ...digitalWords("Ikhtisar", 1, .08, .1, .18),
+    ...digitalWords("Sebuah baris teks memuat laporan kegiatan", 2, .12),
+    ...digitalWords("yang ditulis bersama.", 3, .142, .1, .3),
+    ...digitalWords("Nama", 4, .2, .1, .1), ...digitalWords("Status", 4, .2, .56, .1),
+    ...digitalWords("Ayu", 5, .222, .1, .08), ...digitalWords("Selesai", 5, .222, .56, .12),
+  ];
+  const record = { words, originalText: wordsToText(words), paragraphLayout: digitalParagraphLayout(words, []) };
+  assert.equal(resultText(record), "Ikhtisar\n\nSebuah baris teks memuat laporan kegiatan yang ditulis bersama.\n\nNama Status\nAyu Selesai");
 });
 
 test("searchable PDF preserves rotated crop boxes, unselected pages and corrected Unicode text", async () => {

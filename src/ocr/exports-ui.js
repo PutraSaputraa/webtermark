@@ -279,7 +279,7 @@ export function mountExports(host, { getEntry, getEntries, selection, getTextLay
   return {
     render,
     busy: () => Boolean(controller),
-    downloadPage(event, anchor, page) { bindTempLink(event, anchor, getEntry(), page); },
+    downloadText(event, anchor, page) { bindTempLink(event, anchor, getEntry(), page); },
     forget(entry) { pdfs.delete(entry.id); visualPdfs.delete(entry.id); dropPacked(); linkTo(txt); },
     deactivate() {
       for (const { url } of hrefs.values()) URL.revokeObjectURL(url);

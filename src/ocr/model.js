@@ -67,6 +67,12 @@ export function resultText(result, { original = false, layout = "paragraphs" } =
   if (!result || result.error) return "";
   if (original) return result.originalText;
   if (result.editedText !== undefined) return result.editedText;
+  if (layout === "paragraphs" && result.paragraphLayout) {
+    return result.paragraphLayout.map(({ start, end, prefix }) => {
+      const text = result.words.slice(start, end).map(word => word.edited ?? word.text).filter(Boolean).join(" ");
+      return prefix + text;
+    }).join("");
+  }
   const corrected = result.words.some(word => word.edited !== undefined);
   const text = corrected ? wordsToText(result.words) : result.originalText;
   return layout === "paragraphs" && result.method === "ocr" ? reflowParagraphs(text, result.originalText) : text;
@@ -85,12 +91,14 @@ export function wordsToText(words, edited = true) {
   return output;
 }
 
+export const pageTextSeparator = "\n\n";
+
 export function documentText(entry, { page, original = false, layout, pageNumbers = false, separators = false } = {}) {
   const results = typeof page === "number" ? [[page, entry.results.get(page)]] : orderedResults(entry);
   return results.map(([number, result]) => {
     const text = resultText(result, { original, layout });
     return pageNumbers ? `Halaman ${number}\n${text}` : text;
-  }).join(separators ? "\n\n--------\n\n" : "\n\n");
+  }).join(separators ? "\n\n--------\n\n" : pageTextSeparator);
 }
 
 export function recognitionStats(results, layout) {

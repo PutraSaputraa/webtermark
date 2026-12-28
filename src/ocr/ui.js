@@ -229,7 +229,7 @@ export async function mountOcr(root, onTransfer) {
       const entry = readyEntry();
       if (entry?.format === "pdf" && !locked()) void onTransfer("edit", [{ name: entry.file.name, blob: entry.file }]);
     },
-    onTxtPage(event, anchor) { exportsUi.downloadPage(event, anchor, readyEntry()?.page); },
+    onTxtResult(event, anchor, page) { exportsUi.downloadText(event, anchor, page); },
   });
 
   function newEntry(file) {

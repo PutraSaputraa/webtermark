@@ -1,6 +1,6 @@
 import { createPageCard, createPageGrid } from "../page-grid.js";
 import { element, glyph, panelTitle, setMessage } from "../tool-ui.js";
-import { documentText, orderedResults, recognitionStats, resultText } from "./model.js";
+import { documentText, orderedResults, pageTextSeparator, recognitionStats, resultText } from "./model.js";
 import { createOcrPreview, mountDocumentThumbnail } from "./preview.js";
 import { canEditVisualPage } from "./visual-edit.js";
 
@@ -35,7 +35,10 @@ export function mountWorkspace(root, callbacks) {
       </div>
       <p class="status-text" role="status" data-search-message hidden></p>
       <div class="ocr-text-toolbar toolbar-actions">
-        <label class="ocr-compact-field">Format OCR
+        <label class="ocr-compact-field">Tampilan
+          <select data-text-scope><option value="all">Semua halaman</option><option value="page">Halaman ini</option></select>
+        </label>
+        <label class="ocr-compact-field">Format teks
           <select data-text-layout><option value="paragraphs">Paragraf rapi</option><option value="lines">Per baris</option></select>
         </label>
         <button type="button" class="icon-button" data-undo aria-label="Urungkan koreksi teks" title="Urungkan">${glyph("undo")}</button>
@@ -46,15 +49,15 @@ export function mountWorkspace(root, callbacks) {
         </label>
         <label class="ocr-check"><input type="checkbox" data-wrap checked> Bungkus baris</label>
       </div>
-      <label class="sr-only" for="ocr-text">Teks hasil halaman</label>
-      <textarea id="ocr-text" class="ocr-textarea" spellcheck="false" placeholder="Hasil halaman yang sudah diproses akan muncul di sini."></textarea>
+      <label class="sr-only" for="ocr-text">Teks hasil ekstraksi</label>
+      <textarea id="ocr-text" class="ocr-textarea" spellcheck="false" placeholder="Teks dari halaman yang sudah diproses akan muncul di sini."></textarea>
       <p class="field-hint" data-edited-layout hidden>Tata letak halaman ini mengikuti suntingan teks.</p>
-      <p class="field-hint">Suntingan bebas berlaku untuk TXT. Untuk PDF yang dapat dicari, koreksi kata di tab Perbandingan.</p>
+      <p class="field-hint" data-text-hint></p>
       <div class="toolbar-actions ocr-copy-actions">
         <button type="button" class="button secondary" data-copy-selection>Salin teks terpilih</button>
         <button type="button" class="button secondary" data-copy-page>Salin teks halaman</button>
         <button type="button" class="button secondary" data-copy-all>Salin semua teks</button>
-        <a class="button subtle" data-txt-page hidden>${glyph("download")} Unduh TXT halaman</a>
+        <a class="button subtle" data-txt-result hidden>${glyph("download")} <span data-txt-label>Unduh TXT</span></a>
       </div>
       <p class="status-text" role="status" data-copy-message hidden></p>
     </div>
@@ -96,6 +99,7 @@ export function mountWorkspace(root, callbacks) {
   const previewSlot = at("[data-preview]");
   const compareSlot = at("[data-compare-preview]");
   const textarea = at("#ocr-text");
+  const scopeInput = at("[data-text-scope]");
   const layoutInput = at("[data-text-layout]");
   const search = at("#ocr-search");
   const confidence = at("[data-confidence]");
@@ -108,7 +112,8 @@ export function mountWorkspace(root, callbacks) {
   const saveWord = at("[data-save-word]");
   const resetWord = at("[data-reset-word]");
   const picker = at(".ocr-page-picker");
-  const txtPage = at("[data-txt-page]");
+  const txtLink = at("[data-txt-result]");
+  const allPages = () => scopeInput.value === "all";
   let current;
   let tab = 0;
   let active = false;
@@ -156,27 +161,46 @@ export function mountWorkspace(root, callbacks) {
   }
 
   function renderText() {
-    const record = result();
     const { entry, textLayout, busy } = current;
-    const text = resultText(record, { layout: textLayout });
-    if (textarea.value !== text) textarea.value = text;
+    const combined = allPages();
+    const record = combined ? null : result();
+    const options = { layout: textLayout };
+    const text = combined && entry ? documentText(entry, options) : resultText(record, options);
+    const hasText = Boolean(text.trim());
+    const records = entry ? orderedResults(entry) : [];
+    if (textarea.value !== text) {
+      const scrollTop = textarea.scrollTop;
+      textarea.value = text;
+      if (combined) textarea.scrollTop = scrollTop;
+    }
     textarea.readOnly = !record || busy;
     layoutInput.value = textLayout;
-    layoutInput.disabled = !entry?.results.size || busy;
+    layoutInput.disabled = !records.length || busy;
     at("[data-edited-layout]").hidden = record?.editedText === undefined;
+    at("[data-text-hint]").textContent = combined
+      ? "Pilih Halaman ini untuk menyunting teks."
+      : "Suntingan bebas berlaku untuk TXT. Untuk PDF yang dapat dicari, koreksi kata di tab Perbandingan.";
     const summary = record ? recognitionStats([record], textLayout) : null;
     const mode = record?.method === "digital" ? "Teks digital" : record?.method === "mixed" ? "OCR dan teks digital" : "OCR";
-    at("[data-text-meta]").textContent = summary
-      ? `${mode} · ${summary.words} kata · ${summary.characters} karakter · ${(summary.duration / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} dtk${summary.confidence === null ? "" : ` · Keyakinan ${Math.round(summary.confidence)}%`}`
-      : current?.entry?.results.get(current.page)?.error ?? "Halaman ini menunggu pemrosesan.";
-    at("[data-copy-page]").disabled = !text.trim();
-    at("[data-copy-all]").disabled = !entry || !orderedResults(entry).some(([, item]) => resultText(item, { layout: textLayout }).trim());
-    at("[data-copy-selection]").disabled = textarea.selectionStart === textarea.selectionEnd || !text;
-    txtPage.hidden = !text.trim();
-    at("[data-search]").disabled = !current.entry || !current.entry.results.size;
-    at("[data-undo]").disabled = !record?.historyIndex || current.busy;
-    at("[data-redo]").disabled = !record?.history || record.historyIndex >= record.history.length - 1 || current.busy;
-    at("[data-reset-text]").disabled = record?.editedText === undefined || current.busy;
+    const meta = at("[data-text-meta]");
+    if (combined) meta.textContent = entry ? `${records.length} dari ${entry.pageCount} halaman diproses` : "Belum ada hasil ekstraksi.";
+    else if (summary) meta.textContent = `${mode} · ${summary.words} kata · ${summary.characters} karakter · ${(summary.duration / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} dtk${summary.confidence === null ? "" : ` · Keyakinan ${Math.round(summary.confidence)}%`}`;
+    else meta.textContent = entry?.results.get(current.page)?.error ?? "Halaman ini menunggu pemrosesan.";
+
+    for (const name of ["copy-page", "undo", "redo", "reset-text"]) at(`[data-${name}]`).hidden = combined;
+    at("[data-copy-page]").disabled = !hasText;
+    at("[data-copy-all]").disabled = combined ? !hasText : !records.some(([, item]) => resultText(item, options).trim());
+    updateCopySelection();
+    at("[data-txt-label]").textContent = combined ? "Unduh TXT" : "Unduh TXT halaman";
+    txtLink.hidden = !hasText;
+    at("[data-search]").disabled = !records.length;
+    at("[data-undo]").disabled = !record?.historyIndex || busy;
+    at("[data-redo]").disabled = !record?.history || record.historyIndex >= record.history.length - 1 || busy;
+    at("[data-reset-text]").disabled = record?.editedText === undefined || busy;
+  }
+
+  function updateCopySelection() {
+    at("[data-copy-selection]").disabled = textarea.selectionStart === textarea.selectionEnd;
   }
 
   function renderWords() {
@@ -246,6 +270,7 @@ export function mountWorkspace(root, callbacks) {
   function render() {
     if (!active || !current) return;
     const { entry, page, settings } = current;
+    at(".page-nav").hidden = tab === 1 && allPages();
     at("[data-page-label]").textContent = entry ? `${page} / ${entry.pageCount}` : "0 / 0";
     at("[data-prev]").disabled = !entry || page <= 1;
     at("[data-next]").disabled = !entry || page >= entry.pageCount;
@@ -328,9 +353,12 @@ export function mountWorkspace(root, callbacks) {
     const key = `${current.entry.id}:${current.textLayout}:${value}`;
     if (queryKey !== key) { queryPosition = 0; queryKey = key; }
     const matches = [];
+    let offset = 0;
     for (const [number, record] of orderedResults(current.entry)) {
-      const text = resultText(record, { layout: current.textLayout }).toLocaleLowerCase("id-ID");
-      for (let index = text.indexOf(value); index !== -1; index = text.indexOf(value, index + value.length)) matches.push({ number, index });
+      const pageText = resultText(record, { layout: current.textLayout }).replace(/\r\n?/gu, "\n");
+      const text = pageText.toLocaleLowerCase("id-ID");
+      for (let index = text.indexOf(value); index !== -1; index = text.indexOf(value, index + value.length)) matches.push({ number, index, offset });
+      offset += pageText.length + pageTextSeparator.length;
     }
     if (!matches.length) {
       setMessage(at("[data-search-message]"), "Teks yang dicari tidak ditemukan.");
@@ -342,8 +370,9 @@ export function mountWorkspace(root, callbacks) {
     callbacks.onNavigate(match.number);
     setMessage(at("[data-search-message]"), `Hasil ${index + 1} dari ${matches.length} pada halaman ${match.number}.`);
     textarea.focus();
-    textarea.setSelectionRange(match.index, match.index + value.length);
-    renderText();
+    const start = match.index + (allPages() ? match.offset : 0);
+    textarea.setSelectionRange(start, start + value.length);
+    updateCopySelection();
   }
 
   for (const [index, button] of tabButtons.entries()) {
@@ -357,13 +386,18 @@ export function mountWorkspace(root, callbacks) {
   }
   at("[data-prev]").addEventListener("click", () => callbacks.onNavigate(current.page - 1, true));
   at("[data-next]").addEventListener("click", () => callbacks.onNavigate(current.page + 1, true));
-  textarea.addEventListener("input", () => { if (result()) replaceText(result(), textarea.value); });
-  for (const event of ["select", "keyup", "pointerup"]) textarea.addEventListener(event, renderText);
+  textarea.addEventListener("input", () => { if (!textarea.readOnly && result()) replaceText(result(), textarea.value); });
+  for (const event of ["select", "keyup", "pointerup"]) textarea.addEventListener(event, updateCopySelection);
   at("[data-undo]").addEventListener("click", () => travelHistory(-1));
   at("[data-redo]").addEventListener("click", () => travelHistory(1));
   at("[data-reset-text]").addEventListener("click", () => replaceText(result(), null));
+  scopeInput.addEventListener("change", () => {
+    textarea.scrollTop = 0;
+    render();
+  });
   layoutInput.addEventListener("change", () => {
     queryKey = "";
+    textarea.scrollTop = 0;
     setMessage(at("[data-search-message]"));
     callbacks.onTextLayout(layoutInput.value);
   });
@@ -371,7 +405,7 @@ export function mountWorkspace(root, callbacks) {
   at("[data-wrap]").addEventListener("change", event => { textarea.wrap = event.target.checked ? "soft" : "off"; });
   at("[data-copy-selection]").addEventListener("click", () => void copy(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)));
   at("[data-copy-page]").addEventListener("click", () => void copy(textarea.value));
-  at("[data-copy-all]").addEventListener("click", () => void copy(documentText(current.entry, { layout: current.textLayout })));
+  at("[data-copy-all]").addEventListener("click", () => void copy(allPages() ? textarea.value : documentText(current.entry, { layout: current.textLayout })));
   at("[data-search]").addEventListener("click", searchNext);
   search.addEventListener("keydown", event => { if (event.key === "Enter") searchNext(); });
   confidence.addEventListener("change", renderWords);
@@ -431,8 +465,8 @@ export function mountWorkspace(root, callbacks) {
     callbacks.onWordEdited(word);
     setMessage(wordMessage, "Kata awal dipulihkan.");
   });
-  txtPage.href = "#";
-  txtPage.addEventListener("click", event => callbacks.onTxtPage(event, txtPage));
+  txtLink.href = "#";
+  txtLink.addEventListener("click", event => callbacks.onTxtResult(event, txtLink, allPages() ? undefined : current.page));
   showTab(0);
 
   return {
