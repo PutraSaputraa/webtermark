@@ -1,6 +1,6 @@
-# Webtermark
+# PEPDF
 
-Webtermark adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Edit PDF, Arrange, Split, Merge, atau OCR dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
+PEPDF adalah toolkit PDF yang berjalan di browser. Pilih Watermark, Edit PDF, Arrange, Split, Merge, atau OCR dari navigasi. Semua dokumen, perubahan, dan hasil sementara berada dalam sesi tab.
 
 ## Jalankan di komputer
 
@@ -47,6 +47,6 @@ Merge juga dapat membaca PDF terenkripsi yang terbuka tanpa sandi dan memberikan
 
 Untuk mengganti tulisan yang terlihat pada halaman PDF scan berlatar polos, aktifkan **Edit Tampilan PDF** di tab **Perbandingan**. Pilih kata, terapkan teks pengganti, lalu pilih **Unduh PDF dengan Perubahan** di panel ekspor. PDF hasil menyertakan semua halaman, dan teks pengganti dapat dicari dan disalin.
 
-Dokumen dan hasil diproses di browser. Worker mengambil model bahasa dari host Webtermark dan browser dapat menyimpan model untuk pemakaian ulang. Dokumen yang diunduh tersimpan di lokasi pilihan pengguna. Pembukaan aplikasi dan pemuatan aset awal membutuhkan koneksi ke host.
+Dokumen dan hasil diproses di browser. Worker mengambil model bahasa dari host PEPDF dan browser dapat menyimpan model untuk pemakaian ulang. Dokumen yang diunduh tersimpan di lokasi pilihan pengguna. Pembukaan aplikasi dan pemuatan aset awal membutuhkan koneksi ke host.
 
 OCR ditujukan untuk teks cetak Indonesia dan Inggris. Scan buram, tulisan tangan, tabel, dan kolom kompleks perlu ditinjau. Lapisan OCR PDF mendukung aksara Latin yang tersedia di font ekspor. PDF bersandi harus dibuka kuncinya terlebih dahulu. Formulir XFA dinamis dan rekonstruksi PDF berformulir interaktif belum didukung. Perubahan isi PDF dapat membatalkan tanda tangan digital.

@@ -59,5 +59,5 @@ server.on("error", error => {
 });
 
 server.listen(4173, "127.0.0.1", () => {
-  console.log(`Buka Webtermark di http://127.0.0.1:${server.address().port}`);
+  console.log(`Buka PEPDF di http://127.0.0.1:${server.address().port}`);
 });

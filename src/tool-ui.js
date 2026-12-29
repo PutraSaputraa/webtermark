@@ -56,7 +56,7 @@ export function fileLabels(name, details, symbol = "file") {
 }
 
 export function pageHeading(tool, first, highlight, description) {
-  return `<section class="intro tool-intro" aria-labelledby="${tool}-title">
+  return `<section class="intro" aria-labelledby="${tool}-title">
     <h1 tabindex="-1" id="${tool}-title">${first} <span>${highlight}</span></h1>
     <p>${description}</p>
   </section>`;

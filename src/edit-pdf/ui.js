@@ -515,7 +515,7 @@ export function mountEditor(root) {
     const { width, height, transform } = viewport;
     const page = number;
     const file = currentFile();
-    fontReady ??= new FontFace("Webtermark Editor", `url(${editorFontUrl})`).load()
+    fontReady ??= new FontFace("PEPDF Editor", `url(${editorFontUrl})`).load()
       .then(font => document.fonts.add(font)).catch(() => {});
     textDialog({
       title: existing ? "Edit teks tambahan" : "Tambah teks", text: existing?.text, size: existing?.size ?? 12,
@@ -524,7 +524,7 @@ export function mountEditor(root) {
         if (!viewport || file !== currentFile() || page !== number) throw new Error("Pilih kembali posisi teks pada halaman aktif.");
         const context = image.querySelector("canvas").getContext("2d");
         context.save();
-        context.font = `${size}px "Webtermark Editor", Arial, sans-serif`;
+        context.font = `${size}px "PEPDF Editor", Arial, sans-serif`;
         const lines = text.split("\n");
         const fits = point[1] + lines.length * size * lineSpacing <= height &&
           lines.every(line => point[0] + context.measureText(line).width <= width);

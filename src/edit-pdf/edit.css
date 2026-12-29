@@ -2,15 +2,15 @@
 .edit-tools .tool-panel-body { display: grid; gap: .75rem; }
 .edit-tools [aria-label="Mode pengeditan"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .edit-tools [data-mode] { padding-inline: .3rem; }
-:is(.edit-tools, .signature-methods) .button[aria-pressed="true"] { background: var(--accent-soft); border-color: #cbbbf4; color: #4f36bd; }
-.edit-download { border-top: 1px solid #eeedf5; padding-top: .7rem; }
+:is(.edit-tools, .signature-methods) .button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--border-strong); color: var(--accent); }
+.edit-download { border-top: 1px solid var(--border-soft); padding-top: .7rem; }
 .edit-download .button { width: 100%; }
 .edit-preview .page-nav { flex: none; }
 .edit-preview .page-nav span { min-width: 3.2rem; }
 .edit-preview .tool-toolbar { padding-bottom: .55rem; }
-.edit-stage { min-height: 16rem; height: min(67dvh, 50rem); overflow: auto; padding: .8rem; border: 1px solid #e2dcec; border-radius: .68rem; background: #f2eff8; }
+.edit-stage { min-height: 16rem; height: min(67dvh, 50rem); overflow: auto; padding: .8rem; border: 1px solid var(--border); border-radius: .85rem; background: var(--stage-background); }
 .edit-stage [role="status"] { padding: 1rem .35rem; text-align: center; }
-.edit-paper { position: relative; margin-inline: auto; background: #fff; box-shadow: 0 4px 15px #30235023; }
+.edit-paper { position: relative; margin-inline: auto; background: #fff; box-shadow: var(--shadow-paper); }
 .edit-paper:is([data-mode="add"], [data-mode="signature"]) { cursor: crosshair; }
 .edit-paper [data-image] canvas { display: block; width: 100%; height: 100%; }
 .edit-paper [data-image], .edit-layer { position: absolute; inset: 0; }
@@ -19,21 +19,21 @@
 .edit-widget > :is(input, textarea, select) {
   width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0 .12em;
   font-family: Arial, sans-serif; font-size: calc(var(--edit-scale) * var(--widget-font-size) * 1px);
-  line-height: 1; color: #241a39; background: #faf7ff; border: 1px solid #a38cdb; border-radius: .1rem;
+  line-height: 1; color: var(--text); background: var(--surface-soft); border: 1px solid #76a8ca; border-radius: .1rem;
 }
 .edit-widget textarea { resize: none; }
 .edit-widget :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
-.edit-target { min-width: 0; min-height: 0; padding: 0; border: 1px solid #8563dbaa; border-radius: .12rem; background: #a68be933; cursor: text; }
-.edit-target:hover { background: #a68be969; }
+.edit-target { min-width: 0; min-height: 0; padding: 0; border: 1px solid rgb(31 108 176 / .65); border-radius: .12rem; background: rgb(80 162 195 / .2); cursor: text; }
+.edit-target:hover { background: rgb(80 162 195 / .38); }
 .edit-insertion {
-  margin: 0; padding: 0; border: 0; outline: 1px dashed #7656c18c; background: transparent;
+  margin: 0; padding: 0; border: 0; outline: 1px dashed rgb(31 108 176 / .55); background: transparent;
   color: #000; text-align: left; white-space: pre; cursor: text;
-  font-family: "Webtermark Editor", Arial, sans-serif; font-size: calc(var(--edit-scale) * var(--text-size) * 1px); line-height: 1.22;
+  font-family: "PEPDF Editor", Arial, sans-serif; font-size: calc(var(--edit-scale) * var(--text-size) * 1px); line-height: 1.22;
 }
 .edit-insertion:hover { outline: 1px solid var(--accent); }
 .edit-dialog-body { display: grid; gap: .65rem; padding: 0 1rem; }
 .edit-font-info { overflow-wrap: anywhere; }
-.edit-dialog-body textarea { width: 100%; min-height: 5rem; padding: .55rem; border: 1px solid #dadce8; border-radius: .48rem; font: inherit; resize: vertical; }
+.edit-dialog-body textarea { width: 100%; min-height: 5rem; padding: .55rem; border: 1px solid var(--border); border-radius: .55rem; font: inherit; resize: vertical; }
 .edit-dialog-body input[type="number"] { width: 6rem; }
 .signature-adjustments { gap: .45rem .85rem; padding-bottom: .65rem; align-items: end; }
 .signature-size { flex: 1 1 11rem; max-width: 19rem; }
@@ -42,17 +42,17 @@
   display: block; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: .2rem; background: transparent;
 }
 .edit-signature img { display: block; width: 100%; height: 100%; pointer-events: none; }
-.edit-paper[data-mode="signature"] .edit-signature { cursor: grab; touch-action: none; outline: 1px dashed #7656c18c; }
+.edit-paper[data-mode="signature"] .edit-signature { cursor: grab; touch-action: none; outline: 1px dashed rgb(31 108 176 / .55); }
 .edit-paper[data-mode="signature"] .edit-signature:is([aria-pressed="true"], :focus-visible) { outline: 2px solid var(--accent); }
 .edit-paper[data-mode="signature"] .edit-signature:active { cursor: grabbing; }
 .edit-paper:not([data-mode="signature"]) .edit-signature { pointer-events: none; }
 .signature-dialog-body { gap: .85rem; }
 .signature-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
 .signature-source { display: grid; gap: .5rem; }
-.signature-surface { border: 1px solid #ded8ed; border-radius: .6rem; overflow: hidden; }
-.signature-pad { background: linear-gradient(#e0d8ef, #e0d8ef) center 73% / calc(100% - 2rem) 1px no-repeat, #faf8ff; }
+.signature-surface { border: 1px solid var(--border); border-radius: .6rem; overflow: hidden; }
+.signature-pad { background: linear-gradient(var(--border), var(--border)) center 73% / calc(100% - 2rem) 1px no-repeat, var(--surface-soft); }
 .signature-pad canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
-.signature-preview { display: block; width: 100%; height: 7.5rem; object-fit: contain; background: #faf8ff; }
+.signature-preview { display: block; width: 100%; height: 7.5rem; object-fit: contain; background: var(--surface-soft); }
 .signature-source [data-image-status] { overflow-wrap: anywhere; }
 
 @media (max-width: 56rem) {

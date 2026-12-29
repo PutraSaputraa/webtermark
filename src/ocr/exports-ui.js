@@ -255,7 +255,7 @@ export function mountExports(host, { getEntry, getEntries, selection, getTextLay
     }
     if (!outputs.length) throw new Error(failures.join("\n") || "Belum ada hasil untuk dibuat ZIP.");
     const blob = await zipOutputs(outputs, signal, report);
-    packed = { contributors, asPdf, original: txtOptions.original, key: packKey(), output: { blob, name: `webtermark-ocr-${asPdf ? "pdf" : "txt"}.zip` } };
+    packed = { contributors, asPdf, original: txtOptions.original, key: packKey(), output: { blob, name: `pepdf-ocr-${asPdf ? "pdf" : "txt"}.zip` } };
     setMessage(state, `${outputs.length} file siap diunduh dalam ZIP.`);
     setMessage(error, failures.join("\n"));
     setMessage(notice, messages.join("\n"));

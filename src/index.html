@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Edit PDF, isi formulir, beri watermark, atur halaman, atau ekstrak teks langsung di browser.">
-    <meta name="theme-color" content="#f7f8fc">
+    <meta name="theme-color" content="#fafdff">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-    <title>Webtermark | Watermark PDF Massal</title>
+    <title>PEPDF | Watermark PDF Massal</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
     <link rel="stylesheet" href="/toolkit.css">
@@ -16,10 +16,14 @@
   <body>
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" href="/" data-tool="watermark" aria-label="Beranda Webtermark">
-          <img src="/favicon.svg" width="34" height="34" alt="">
-          <span>Webtermark</span>
+        <a class="brand" href="/" data-tool="watermark" aria-label="Beranda PEPDF">
+          <img src="/favicon.svg" width="40" height="40" alt="">
+          <span>PEPDF</span>
         </a>
+        <div class="privacy-note">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"></use></svg>
+          File diproses di browser
+        </div>
         <nav class="tool-nav" aria-label="Alat PDF">
           <a href="/" data-tool="watermark"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#stamp"></use></svg>Watermark</a>
           <a href="/edit-pdf" data-tool="edit"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#text"></use></svg>Edit PDF</a>
@@ -28,20 +32,16 @@
           <a href="/merge" data-tool="merge"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#files"></use></svg>Merge</a>
           <a href="/ocr" data-tool="ocr"> <svg class="icon" aria-hidden="true"><use href="/icons.svg#scan-text"></use></svg>OCR</a>
         </nav>
-        <div class="privacy-note">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"></use></svg>
-          File diproses di browser
-        </div>
       </div>
     </header>
 
     <main class="main-content">
-      <noscript><p class="notice">Aktifkan JavaScript untuk menggunakan Webtermark.</p></noscript>
+      <noscript><p class="notice">Aktifkan JavaScript untuk menggunakan PEPDF.</p></noscript>
       <p class="navigation-status information-note" role="status" hidden></p>
       <div data-view="watermark" hidden>
       <section class="intro" aria-labelledby="page-title">
         <h1 id="page-title" tabindex="-1">Watermark PDF <span>Massal</span></h1>
-        <p>Tambahkan watermark teks atau logo ke banyak PDF sekaligus.<br class="intro-break"> Atur sekali, lalu unduh semua hasil.</p>
+        <p>Tambahkan watermark teks atau logo ke banyak PDF sekaligus.</p>
       </section>
 
       <div class="workspace">
@@ -103,7 +103,7 @@
                   </div>
                   <div class="field color-field">
                     <label for="mark-color">Warna</label>
-                    <input id="mark-color" type="color" value="#5841cb">
+                    <input id="mark-color" type="color" value="#155a96">
                   </div>
                 </div>
                 <div class="field">
@@ -138,7 +138,7 @@
                   </div>
                   <div class="field color-field" id="logo-tint-field" hidden>
                     <label for="logo-tint">Warna</label>
-                    <input id="logo-tint" type="color" value="#5841cb">
+                    <input id="logo-tint" type="color" value="#155a96">
                   </div>
                 </div>
               </div>
@@ -258,7 +258,7 @@
                 <span class="heading-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg></span>
                 <h2 id="results-title" tabindex="-1">Hasil pemrosesan</h2>
               </div>
-              <a class="button primary zip-button" id="download-zip" download="webtermark-hasil.zip" aria-disabled="true">
+              <a class="button primary zip-button" id="download-zip" download="pepdf-hasil.zip" aria-disabled="true">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg>
                 <span id="zip-label">Unduh ZIP</span>
               </a>
@@ -277,5 +277,11 @@
       <div data-view="merge" hidden></div>
       <div data-view="ocr" hidden><p class="status-text navigation-status" role="status">Memuat editor OCR…</p></div>
     </main>
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <strong>PEPDF</strong>
+        <span>Sekretariat Dewan Pengawas</span>
+      </div>
+    </footer>
   </body>
 </html>

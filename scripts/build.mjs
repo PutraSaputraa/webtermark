@@ -8,8 +8,6 @@ const output = new URL("../dist/", import.meta.url);
 const dependencies = new URL("../node_modules/", import.meta.url);
 
 const vendorFiles = {
-  "dm-sans.woff2": "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2",
-  "dm-sans-LICENSE.txt": "@fontsource-variable/dm-sans/LICENSE",
   "NotoSans-Bold.ttf": "@expo-google-fonts/noto-sans/700Bold/NotoSans_700Bold.ttf",
   "NotoSans-Italic.ttf": "@expo-google-fonts/noto-sans/400Regular_Italic/NotoSans_400Regular_Italic.ttf",
   "NotoSans-BoldItalic.ttf": "@expo-google-fonts/noto-sans/700Bold_Italic/NotoSans_700Bold_Italic.ttf",
@@ -65,17 +63,17 @@ async function writeSample() {
   const page = sample.addPage([595.28, 841.89]);
   const regular = await sample.embedFont(StandardFonts.Helvetica);
   const bold = await sample.embedFont(StandardFonts.HelveticaBold);
-  const ink = rgb(0.14, 0.12, 0.22);
-  const slate = rgb(0.34, 0.34, 0.43);
-  const purple = rgb(0.35, 0.26, 0.82);
-  const rule = rgb(0.84, 0.84, 0.89);
-  const lavender = rgb(0.95, 0.93, 1);
+  const ink = rgb(0.09, 0.18, 0.26);
+  const slate = rgb(0.30, 0.39, 0.48);
+  const blue = rgb(0.08, 0.35, 0.59);
+  const rule = rgb(0.84, 0.89, 0.93);
+  const wash = rgb(0.91, 0.95, 0.98);
 
   const text = (value, x, y, size, font = regular, color = ink) => page.drawText(value, { x, y, size, font, color });
   const line = (y) => page.drawLine({ start: { x: 56, y }, end: { x: 539, y }, thickness: 1, color: rule });
 
-  page.drawRectangle({ x: 56, y: 755, width: 151, height: 30, color: lavender });
-  text("DOKUMEN CONTOH", 69, 765, 12, bold, purple);
+  page.drawRectangle({ x: 56, y: 755, width: 151, height: 30, color: wash });
+  text("DOKUMEN CONTOH", 69, 765, 12, bold, blue);
   text("Ringkasan Dokumen", 56, 698, 34, bold);
   text("Arsip administrasi", 56, 668, 16, regular, slate);
   line(639);
@@ -84,7 +82,7 @@ async function writeSample() {
   text("Ringkasan ini memuat informasi dasar sebuah arsip", 56, 570, 14, regular, slate);
   text("dan riwayat persiapannya sebelum disimpan.", 56, 549, 14, regular, slate);
 
-  page.drawRectangle({ x: 56, y: 443, width: 483, height: 39, color: lavender });
+  page.drawRectangle({ x: 56, y: 443, width: 483, height: 39, color: wash });
   text("Informasi", 70, 458, 13, bold);
   text("Keterangan", 289, 458, 13, bold);
   const rows = [["Jenis dokumen", "Ringkasan"], ["Kategori", "Administrasi"], ["Distribusi", "Internal"]];
@@ -113,7 +111,7 @@ await Promise.all([
   ...Object.values(toolRoutes).map(async ({ path, title }) => {
     const directory = new URL(`${path === "/" ? "watermark" : path.slice(1)}/`, output);
     await mkdir(directory, { recursive: true });
-    const page = appHtml.replace("<title>Webtermark | Watermark PDF Massal</title>", `<title>Webtermark | ${title}</title>`);
+    const page = appHtml.replace("<title>PEPDF | Watermark PDF Massal</title>", `<title>PEPDF | ${title}</title>`);
     await writeFile(new URL("index.html", directory), page);
   }),
   ...Object.entries(vendorFiles).map(([name, path]) => cp(
@@ -122,4 +120,4 @@ await Promise.all([
     { recursive: true },
   )),
 ]);
-console.log("Webtermark siap di folder dist.");
+console.log("PEPDF siap di folder dist.");

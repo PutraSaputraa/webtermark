@@ -8,6 +8,7 @@ import { chooseOutput, setMessage } from "./tool-ui.js";
 const views = Object.fromEntries([...document.querySelectorAll("[data-view]")].map(view => [view.dataset.view, view]));
 const navLinks = [...document.querySelectorAll(".tool-nav a[data-tool]")];
 const nav = document.querySelector(".tool-nav");
+const header = document.querySelector(".site-header");
 const mounts = {
   watermark: () => mountWatermark(transfer),
   arrange: () => mountArrange(views.arrange, transfer),
@@ -61,7 +62,7 @@ function showTool(tool, { push = false, focus = true, restore = false } = {}) {
   current = tool;
   const view = views[tool];
   view.hidden = false;
-  document.title = `Webtermark | ${toolRoutes[tool].title}`;
+  document.title = `PEPDF | ${toolRoutes[tool].title}`;
   for (const link of navLinks) {
     if (link.dataset.tool === tool) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -109,12 +110,16 @@ async function transfer(target, outputs) {
   }
 }
 
-document.querySelector(".site-header").addEventListener("click", event => {
+header.addEventListener("click", event => {
   const link = event.target.closest("a[data-tool]");
   if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   event.preventDefault();
   showTool(link.dataset.tool, { push: true });
 });
+
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--header-offset", `${header.offsetHeight}px`);
+}).observe(header);
 
 for (const eventName of ["dragover", "drop"]) {
   window.addEventListener(eventName, event => {
