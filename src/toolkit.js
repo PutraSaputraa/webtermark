@@ -7,6 +7,7 @@ import { chooseOutput, setMessage } from "./tool-ui.js";
 
 const views = Object.fromEntries([...document.querySelectorAll("[data-view]")].map(view => [view.dataset.view, view]));
 const navLinks = [...document.querySelectorAll(".tool-nav a[data-tool]")];
+const toolOrder = navLinks.map(link => link.dataset.tool);
 const nav = document.querySelector(".tool-nav");
 const header = document.querySelector(".site-header");
 const mounts = {
@@ -51,6 +52,7 @@ function revealCurrentTool() {
 function showTool(tool, { push = false, focus = true, restore = false } = {}) {
   if (push && location.pathname !== toolRoutes[tool].path) history.pushState(null, "", toolRoutes[tool].path);
   if (current === tool) return;
+  const direction = current ? Math.sign(toolOrder.indexOf(tool) - toolOrder.indexOf(current)) : 0;
   if (current) {
     positions.set(current, scrollY);
     const openDialog = document.querySelector(".tool-dialog[open]");
@@ -61,6 +63,7 @@ function showTool(tool, { push = false, focus = true, restore = false } = {}) {
   setMessage(notice);
   current = tool;
   const view = views[tool];
+  view.style.setProperty("--tool-entry-offset", `${direction * 12}px`);
   view.hidden = false;
   document.title = `PEPDF | ${toolRoutes[tool].title}`;
   for (const link of navLinks) {
