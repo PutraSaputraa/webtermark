@@ -12,6 +12,7 @@ const settingsFields = byId("settings-fields");
 const textInput = byId("mark-text");
 const colorInput = byId("mark-color");
 const fontInput = byId("mark-font");
+const lineSpacingInput = byId("mark-line-spacing");
 const logoInput = byId("logo-input");
 const logoColorMode = byId("logo-color-mode");
 const logoTint = byId("logo-tint");
@@ -229,11 +230,12 @@ function drawText(value) {
   const fontMetrics = context.measureText("Mg");
   const maxAscent = Math.max(fontMetrics.fontBoundingBoxAscent ?? 150, ...lines.map(line => line.ascent));
   const maxDescent = Math.max(fontMetrics.fontBoundingBoxDescent ?? 36, ...lines.map(line => line.descent));
-  const lineHeight = maxAscent + maxDescent + padding * 2;
+  const lineHeight = (maxAscent + maxDescent + padding * 2) * lineSpacingInput.valueAsNumber / 100;
   const contentWidth = Math.max(...lines.map(line => line.width));
-  const firstBaseline = padding + lines[0].ascent;
+  const top = Math.min(...lines.map((line, index) => index * lineHeight - line.ascent));
+  const bottom = Math.max(...lines.map((line, index) => index * lineHeight + line.descent));
   const width = Math.max(1, contentWidth + padding * 2);
-  const height = Math.max(1, firstBaseline + (lines.length - 1) * lineHeight + lines.at(-1).descent + padding);
+  const height = Math.max(1, bottom - top + padding * 2);
   const scale = Math.min(1, 2400 / Math.max(width, height));
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
@@ -242,12 +244,13 @@ function drawText(value) {
   context.fillStyle = colorInput.value;
   for (const [index, line] of lines.entries()) {
     const x = padding + (contentWidth - line.width) / 2 + line.left;
-    context.fillText(line.text, x, firstBaseline + index * lineHeight);
+    context.fillText(line.text, x, padding + index * lineHeight - top);
   }
 }
 
 function drawMark() {
   const value = textInput.value.trim();
+  byId("line-spacing-field").hidden = !value.includes("\n");
   markReady = markKind === "text" ? Boolean(value) : Boolean(logo);
   if (markReady && markKind === "text") drawText(value);
   if (markReady && markKind === "image") {
@@ -484,15 +487,22 @@ logoInput.addEventListener("change", () => void loadLogo());
 logoColorMode.addEventListener("change", drawMark);
 logoTint.addEventListener("input", drawMark);
 
-for (const [input, output, unit] of [[sizeInput, "size-value", "%"], [opacityInput, "opacity-value", "%"], [angleInput, "angle-value", "°"]]) {
-  const update = () => {
+for (const [input, output, unit, onInput = updateOverlay] of [
+  [sizeInput, "size-value", "%"],
+  [opacityInput, "opacity-value", "%"],
+  [angleInput, "angle-value", "°"],
+  [lineSpacingInput, "line-spacing-value", "%", drawMark],
+]) {
+  const updateLabel = () => {
     const percent = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100;
     input.style.setProperty("--fill", `${percent}%`);
     byId(output).value = `${input.value}${unit}`;
-    updateOverlay();
   };
-  update();
-  input.addEventListener("input", update);
+  updateLabel();
+  input.addEventListener("input", () => {
+    updateLabel();
+    onInput();
+  });
 }
 
 scopeInput.addEventListener("change", () => {

@@ -18,7 +18,7 @@ Jalankan `npm test` untuk menguji pengolahan halaman dan lapisan teks PDF. Build
 ## Gunakan editor
 
 1. Pilih atau seret beberapa PDF ke daftar dokumen.
-2. Atur teks atau logo PNG/JPG. Tekan **Enter** di kolom teks untuk menambah baris. Pratinjau bisa berpindah antarfile dan halaman. Seret watermark untuk memindahkannya, lalu gunakan pegangan untuk mengubah ukuran dan rotasi. Klik ganda pada watermark teks untuk mengedit tulisannya.
+2. Atur teks atau logo PNG/JPG. Tekan **Enter** di kolom teks untuk menambah baris, lalu sesuaikan **Jarak antarbaris**. Pratinjau bisa berpindah antarfile dan halaman. Seret watermark untuk memindahkannya, lalu gunakan pegangan untuk mengubah ukuran dan rotasi. Klik ganda pada watermark teks untuk mengedit tulisannya.
 3. Pilih semua halaman, halaman pertama, halaman terakhir, atau sebuah rentang. Rentang `1, 3-5, 8-` mencakup halaman 1, 3 sampai 5, dan halaman 8 hingga akhir pada setiap PDF.
 4. Terapkan watermark, lalu unduh hasil sebagai PDF atau ZIP. File yang gagal diproses muncul di daftar hasil dengan alasan kegagalannya.
 
