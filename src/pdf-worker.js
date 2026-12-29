@@ -92,12 +92,12 @@ function requestRaster(number) {
   });
 }
 
-async function inspectFiles(files) {
+async function inspectFiles(files, merge) {
   const entries = [];
   for (const [index, file] of files.entries()) {
     report(index, files.length, `Memeriksa PDF ${index + 1} dari ${files.length}…`);
     try {
-      entries.push(await inspectPdf(file));
+      entries.push(await inspectPdf(file, { merge }));
     } catch (error) {
       entries.push({ error: pdfError(error) });
     }
@@ -118,7 +118,7 @@ self.addEventListener("message", async ({ data }) => {
     switch (data.type) {
       case "batch": await processBatch(data); break;
       case "zip": result.archive = await createArchive(data.files); break;
-      case "inspect": result.entries = await inspectFiles(data.files); break;
+      case "inspect": result.entries = await inspectFiles(data.files, data.merge === true); break;
       case "arrange": sendFile(await exportArranged(data, report)); break;
       case "split": await exportSplit(data, report, sendFile); break;
       case "merge": sendFile(await exportMerged(data, report)); break;

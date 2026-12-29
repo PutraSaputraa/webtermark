@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PDFDict, PDFDocument, PDFName, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { exportArranged, exportMerged, exportSplit, inspectPdf } from "../dist/pdf-edit.js";
 import { moveItem, splitPlan } from "../src/pdf-plan.js";
 
@@ -20,6 +22,12 @@ async function makePdf(name, pages, decorate) {
 async function pageSizes(result) {
   const document = await PDFDocument.load(await result.blob.arrayBuffer());
   return document.getPages().map(page => [page.getWidth(), page.getHeight(), page.getRotation().angle]);
+}
+
+// Each encrypted fixture contains the same synthetic one-page document.
+async function mergeFixture(name) {
+  const bytes = await readFile(new URL(`./fixtures/merge/${name}`, import.meta.url));
+  return new File([bytes], name, { type: "application/pdf" });
 }
 
 test("Arrange deletes, reorders and duplicates pages with independent rotations", async () => {
@@ -64,6 +72,39 @@ test("Merge can keep the original sizes and accept the same document more than o
   const result = await exportMerged({ files: [second, first, second], filename: "", pageSize: "original" });
   assert.equal(result.name, "merged-document.pdf");
   assert.deepEqual(await pageSizes(result), [...sizes.slice(3), ...sizes.slice(0, 2), ...sizes.slice(3)]);
+});
+
+test("Merge accepts an encrypted source that opens without a password and grants full user permissions", async () => {
+  const source = await mergeFixture("permitted.pdf");
+  const plain = await makePdf("plain.pdf", [sizes[0]]);
+  const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
+
+  await assert.rejects(inspectPdf(source), /is encrypted/);
+  assert.deepEqual(await inspectPdf(source, { merge: true, wasmBinary }), {
+    pageCount: 1, limitations: [], hasSignatures: false,
+  });
+  const result = await exportMerged({ files: [source, plain], filename: "", pageSize: "original" }, undefined, { wasmBinary });
+  assert.deepEqual(await pageSizes(result), [[480, 250, 0], sizes[0]]);
+
+  const reader = getDocument({ data: new Uint8Array(await result.blob.arrayBuffer()), useSystemFonts: true });
+  try {
+    const firstPage = await (await reader.promise).getPage(1);
+    const { items } = await firstPage.getTextContent();
+    assert.equal(items.map(item => item.str).join(""), "Merge test source");
+  } finally { await reader.destroy(); }
+});
+
+test("Merge enforces password and permission restrictions during inspection and export", async () => {
+  const plain = await makePdf("plain.pdf", [sizes[0]]);
+  const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
+  for (const [filename, error] of [
+    ["requires-password.pdf", /memerlukan sandi/],
+    ["restricted-print.pdf", /Izin PDF ini membatasi/],
+  ]) {
+    const source = await mergeFixture(filename);
+    await assert.rejects(inspectPdf(source, { merge: true, wasmBinary }), error);
+    await assert.rejects(exportMerged({ files: [source, plain], filename: "" }, undefined, { wasmBinary }), error);
+  }
 });
 
 test("Merge uses the visible size and orientation of the first page by default", async () => {

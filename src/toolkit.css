@@ -196,6 +196,7 @@ input[aria-invalid="true"] { border-color: #b44d58; }
 .merge-card-details { display: grid; justify-items: start; gap: .2rem; min-width: 0; }
 .merge-card-details .file-details { padding: 0; width: 100%; }
 .merge-card-details .file-icon { display: none; }
+.merge-card-details .merge-card-error { margin: 0; overflow-wrap: anywhere; }
 .merge-card-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
 .merge-card-actions .icon-button { width: 2rem; height: 2rem; }
 

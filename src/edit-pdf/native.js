@@ -1,4 +1,4 @@
-import { init } from "../vendor/pdfium/index.js";
+import { memory, savePdfiumDocument, withPdfiumDocument } from "../pdfium.js";
 import { editorFontBytes, editorFontUrl, editorText } from "./font.js";
 
 const textObject = 1;
@@ -8,44 +8,17 @@ const italicFlag = 1 << 6;
 const forceBoldFlag = 1 << 18;
 const decoder = new TextDecoder("utf-16le");
 const fontNameDecoder = new TextDecoder();
-let engine;
-
-function pdfium(wasmBinary) {
-  engine ??= init(wasmBinary ? { wasmBinary } : { locateFile: file => new URL(`../vendor/pdfium/${file}`, import.meta.url).href })
-    .then(api => { api.PDFiumExt_Init(); return api; });
-  return engine;
-}
-
-function allocate(module, size) {
-  const ptr = module.wasmExports.malloc(size);
-  if (!ptr) throw new Error("Memori browser tidak cukup untuk mengedit PDF ini.");
-  return ptr;
-}
-
-function memory(api, size, use) {
-  const { pdfium: module } = api;
-  const ptr = allocate(module, size);
-  try { return use(ptr, module); }
-  finally { module.wasmExports.free(ptr); }
-}
 
 async function withPage(file, number, wasmBinary, use) {
-  const api = await pdfium(wasmBinary);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const { pdfium: module } = api;
-  const ptr = allocate(module, bytes.length);
-  try {
-    module.HEAPU8.set(bytes, ptr);
-    const document = api.FPDF_LoadMemDocument(ptr, bytes.length, "");
+  return withPdfiumDocument(bytes, wasmBinary, async (api, document) => {
     if (!document) throw new Error("Isi PDF tidak bisa dibuka untuk pengeditan teks.");
-    try {
-      if (api.FPDF_GetSecurityHandlerRevision(document) >= 0) throw new Error("PDF terkunci atau dilindungi sandi.");
-      const page = api.FPDF_LoadPage(document, number - 1);
-      if (!page) throw new Error("Halaman PDF tidak dapat dimuat.");
-      try { return await use(api, document, page); }
-      finally { api.FPDF_ClosePage(page); }
-    } finally { api.FPDF_CloseDocument(document); }
-  } finally { module.wasmExports.free(ptr); }
+    if (api.FPDF_GetSecurityHandlerRevision(document) >= 0) throw new Error("PDF terkunci atau dilindungi sandi.");
+    const page = api.FPDF_LoadPage(document, number - 1);
+    if (!page) throw new Error("Halaman PDF tidak dapat dimuat.");
+    try { return await use(api, document, page); }
+    finally { api.FPDF_ClosePage(page); }
+  });
 }
 
 function readText(api, textPage, object) {
@@ -179,20 +152,6 @@ function checkFit(rect, target, other, view) {
   }
 }
 
-function save(api, document) {
-  const writer = api.PDFiumExt_OpenFileWriter();
-  if (!writer) throw new Error("Penulisan PDF tidak dapat dimulai.");
-  try {
-    if (!api.FPDF_SaveAsCopy(document, writer, 2)) throw new Error("Perubahan teks gagal disimpan ke PDF.");
-    const size = api.PDFiumExt_GetFileWriterSize(writer);
-    if (!size) throw new Error("PDF dengan teks pengganti kosong.");
-    return memory(api, size, (ptr, module) => {
-      api.PDFiumExt_GetFileWriterData(writer, ptr, size);
-      return new Blob([module.HEAPU8.slice(ptr, ptr + size)], { type: "application/pdf" });
-    });
-  } finally { api.PDFiumExt_CloseFileWriter(writer); }
-}
-
 export async function replaceNativeText({ file, number, index, original, value, view }, {
   wasmBinary, fontBytes, loadFont = url => editorFontBytes(undefined, url),
 } = {}) {
@@ -223,7 +182,8 @@ export async function replaceNativeText({ file, number, index, original, value, 
         api.FPDFPageObj_Destroy(object);
       }
       if (!api.FPDFPage_GenerateContent(page)) throw new Error("Halaman gagal diperbarui.");
-      return { blob: save(api, document), reusedFont };
+      const blob = new Blob([savePdfiumDocument(api, document)], { type: "application/pdf" });
+      return { blob, reusedFont };
     });
   }
 

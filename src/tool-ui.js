@@ -194,16 +194,21 @@ export function runPdfWorker(message, { onUpdate, signal } = {}) {
   });
 }
 
+export async function inspectPdfFiles(files, { merge = false, onProgress } = {}) {
+  const { entries } = await runPdfWorker({ type: "inspect", files, merge }, {
+    onUpdate(data) { if (data.type === "progress") onProgress?.(data.message); },
+  });
+  return entries;
+}
+
 export async function inspectSelection(files, { single = false, onProgress } = {}) {
   if (single && files.length > 1) return { entries: [], error: "Pilih satu PDF untuk alat ini." };
   const accepted = files.filter(isPdf);
   const messages = files.filter(file => !isPdf(file)).map(file => `${file.name}: pilih PDF yang berisi data.`);
   const entries = [];
   if (accepted.length) {
-    const response = await runPdfWorker({ type: "inspect", files: accepted }, {
-      onUpdate(data) { if (data.type === "progress") onProgress?.(data.message); },
-    });
-    for (const [index, entry] of response.entries.entries()) {
+    const inspected = await inspectPdfFiles(accepted, { onProgress });
+    for (const [index, entry] of inspected.entries()) {
       if (entry.error) messages.push(`${accepted[index].name}: ${entry.error}`);
       else entries.push({ file: accepted[index], ...entry });
     }

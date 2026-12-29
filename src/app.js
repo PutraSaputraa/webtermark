@@ -214,19 +214,36 @@ function drawText(value) {
   const context = canvas.getContext("2d");
   const font = fontChoices[fontInput.value];
   context.font = font;
-  const metrics = context.measureText(value);
+  const lines = value.split("\n").map(text => {
+    const metrics = context.measureText(text);
+    const left = metrics.actualBoundingBoxLeft ?? 0;
+    return {
+      text,
+      left,
+      width: left + (metrics.actualBoundingBoxRight ?? metrics.width),
+      ascent: metrics.actualBoundingBoxAscent ?? 150,
+      descent: metrics.actualBoundingBoxDescent ?? 36,
+    };
+  });
   const padding = 3;
-  const left = metrics.actualBoundingBoxLeft ?? 0;
-  const ascent = metrics.actualBoundingBoxAscent ?? 150;
-  const width = Math.max(1, left + (metrics.actualBoundingBoxRight ?? metrics.width) + padding * 2);
-  const height = Math.max(1, ascent + (metrics.actualBoundingBoxDescent ?? 36) + padding * 2);
+  const fontMetrics = context.measureText("Mg");
+  const maxAscent = Math.max(fontMetrics.fontBoundingBoxAscent ?? 150, ...lines.map(line => line.ascent));
+  const maxDescent = Math.max(fontMetrics.fontBoundingBoxDescent ?? 36, ...lines.map(line => line.descent));
+  const lineHeight = maxAscent + maxDescent + padding * 2;
+  const contentWidth = Math.max(...lines.map(line => line.width));
+  const firstBaseline = padding + lines[0].ascent;
+  const width = Math.max(1, contentWidth + padding * 2);
+  const height = Math.max(1, firstBaseline + (lines.length - 1) * lineHeight + lines.at(-1).descent + padding);
   const scale = Math.min(1, 2400 / Math.max(width, height));
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   context.scale(scale, scale);
   context.font = font;
   context.fillStyle = colorInput.value;
-  context.fillText(value, padding + left, padding + ascent);
+  for (const [index, line] of lines.entries()) {
+    const x = padding + (contentWidth - line.width) / 2 + line.left;
+    context.fillText(line.text, x, firstBaseline + index * lineHeight);
+  }
 }
 
 function drawMark() {

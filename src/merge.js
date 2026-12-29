@@ -2,7 +2,7 @@ import { animateReorder, bindReorder, choosePosition } from "./page-grid.js";
 import { moveItem } from "./pdf-plan.js";
 import { openPdfPreview } from "./pdf-preview.js";
 import { forgetThumbnails, mountThumbnail } from "./pdf-renderer.js";
-import { confirmDiscard, confirmPageExport, element, fileLabels, formatSize, glyph, inspectSelection, makeButton, mountOperation, mountResults, mountUpload, pageHeading, panelTitle } from "./tool-ui.js";
+import { confirmDiscard, confirmPageExport, element, fileLabels, formatSize, glyph, inspectPdfFiles, isPdf, makeButton, mountOperation, mountResults, mountUpload, pageHeading, panelTitle, setMessage } from "./tool-ui.js";
 
 const fileOrder = new Intl.Collator("id-ID", { numeric: true, sensitivity: "base" });
 const defaultFilename = "merged-document.pdf";
@@ -89,26 +89,34 @@ export function mountMerge(root, onTransfer) {
 
   async function receive(files) {
     if (operation.busy || loading) return false;
+    const accepted = files.filter(isPdf);
+    const skipped = files.length - accepted.length;
+    loadError = skipped ? `${skipped} file dilewati. Pilih file PDF yang berisi data.` : "";
+    if (!accepted.length) {
+      render();
+      return false;
+    }
+
+    const staged = accepted.map(file => ({ file, id: String(++nextId), pageCount: 0, limitations: [] }));
+    entries = [...entries, ...staged];
     loading = true;
     loadStatus = "Memeriksa dokumen…";
-    loadError = "";
+    operation.resetStatus();
     render();
     try {
-      const checked = await inspectSelection(files, {
+      const inspected = await inspectPdfFiles(accepted, {
+        merge: true,
         onProgress(message) { loadStatus = message; render(); },
       });
-      loadError = checked.error;
-      entries = [...entries, ...checked.entries.map(entry => ({ ...entry, id: String(++nextId) }))];
-      return checked.entries.length > 0;
+      for (const [index, entry] of staged.entries()) Object.assign(entry, inspected[index]);
     } catch (failure) {
-      loadError = failure.message;
-      return false;
+      for (const entry of staged) entry.error = failure.message;
     } finally {
       loading = false;
       loadStatus = "";
-      operation.resetStatus();
       render();
     }
+    return true;
   }
 
   async function clear() {
@@ -135,9 +143,13 @@ export function mountMerge(root, onTransfer) {
     const details = element("div", "merge-card-details");
     const position = element("span", "tile-position");
     const labels = element("div", "file-details");
-    labels.append(...fileLabels(entry.file.name, `${formatSize(entry.file.size)} · ${entry.pageCount} halaman`));
+    const size = formatSize(entry.file.size);
+    labels.append(...fileLabels(entry.file.name, size));
+    const meta = labels.querySelector(".file-meta");
+    const error = element("p", "inline-message merge-card-error");
+    error.id = `merge-error-${entry.id}`;
     const duplicate = element("span", "tile-badge duplicate-label", "Duplikat");
-    details.append(position, labels, duplicate);
+    details.append(position, labels, error, duplicate);
     const actions = element("div", "merge-card-actions");
     const handle = makeButton("Pindahkan dokumen", "grip", "icon-button drag-handle");
     handle.dataset.dragHandle = "";
@@ -175,6 +187,8 @@ export function mountMerge(root, onTransfer) {
       dispose,
       update(index, repeats, locked) {
         position.textContent = `Urutan ${index + 1}`;
+        meta.textContent = entry.pageCount ? `${size} · ${entry.pageCount} halaman` : size;
+        setMessage(error, entry.error);
         duplicate.hidden = !repeats;
         handle.disabled = locked || entries.length < 2;
         earlier.disabled = locked || index === 0;
@@ -186,6 +200,8 @@ export function mountMerge(root, onTransfer) {
         image.setAttribute("aria-label", `Pratinjau halaman pertama ${entry.file.name}, urutan ${index + 1}`);
         preview.setAttribute("aria-label", `Pratinjau dokumen ${entry.file.name}, urutan ${index + 1}`);
         remove.setAttribute("aria-label", `Hapus dokumen ${entry.file.name}, urutan ${index + 1}`);
+        if (entry.error) remove.setAttribute("aria-describedby", error.id);
+        else remove.removeAttribute("aria-describedby");
       },
     };
   }
@@ -193,6 +209,7 @@ export function mountMerge(root, onTransfer) {
   function render() {
     const locked = operation.busy || loading;
     const count = entries.length;
+    const hasErrors = entries.some(entry => entry.error);
     upload.update(entries, { busy: locked, status: loadStatus, error: loadError });
     orderPanel.querySelector("[data-empty]").hidden = Boolean(count);
     at("[data-work]").hidden = !count;
@@ -204,7 +221,11 @@ export function mountMerge(root, onTransfer) {
     at("[data-clear]").disabled = locked || !count;
     name.disabled = locked;
     pageSize.disabled = locked;
-    operation.ready(!locked && count >= 2, count >= 2 ? `${count} PDF akan digabungkan sesuai urutan.` : "Pilih minimal dua PDF untuk mulai.");
+    let hint = "Pilih minimal dua PDF untuk mulai.";
+    if (loading) hint = "Menunggu pemeriksaan dokumen.";
+    else if (hasErrors) hint = "Hapus PDF yang bermasalah untuk melanjutkan.";
+    else if (count >= 2) hint = `${count} PDF akan digabungkan sesuai urutan.`;
+    operation.ready(!locked && !hasErrors && count >= 2, hint);
 
     const ids = active ? new Set(entries.map(entry => entry.id)) : new Set();
     for (const [key, card] of cards) {

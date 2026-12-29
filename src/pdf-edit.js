@@ -8,20 +8,87 @@ class PdfToolError extends Error {}
 
 const name = value => PDFName.of(value);
 const interactiveFormError = "PDF dengan formulir interaktif belum didukung untuk pengaturan halaman.";
+// The bundled pdf-lib error is a plain Error in the browser build.
+const isEncryptedPdfError = error => error?.message?.startsWith("Input document to `PDFDocument.load` is encrypted");
 
 export function pdfError(error, fallback = "PDF tidak bisa diproses. Periksa kembali file aslinya.") {
   if (error instanceof PdfToolError) return error.message;
-  if (error?.message?.includes("`PDFDocument.load` is encrypted")) return "PDF terkunci atau dilindungi sandi.";
+  if (isEncryptedPdfError(error)) return "PDF terkunci atau dilindungi sandi.";
   if (error instanceof RangeError || /out of memory|array buffer allocation/i.test(error?.message ?? "")) {
     return "Memori browser tidak cukup. Coba gunakan file lebih kecil atau proses lebih sedikit halaman.";
   }
   return fallback;
 }
 
-async function openPdf(file) {
-  const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+async function importPermittedPages(bytes, wasmBinary) {
+  const { savePdfiumDocument, withPdfiumDocument } = await import("./pdfium.js");
+  const unsupported = "Jenis proteksi PDF ini belum didukung oleh Merge.";
+  const copyFailed = "Halaman PDF ini gagal disalin untuk penggabungan.";
+  return withPdfiumDocument(bytes, wasmBinary, (api, source) => {
+    if (!source) {
+      const passwordRequired = 4;
+      const unsupportedSecurity = 5;
+      const error = api.FPDF_GetLastError();
+      if (error === passwordRequired) throw new PdfToolError("PDF ini memerlukan sandi untuk dibuka. Gunakan salinan yang boleh digabungkan dari pemilik dokumen.");
+      if (error === unsupportedSecurity) throw new PdfToolError(unsupported);
+      throw new PdfToolError("Struktur PDF tidak dapat dibaca. Periksa file asli.");
+    }
+
+    const revision = api.FPDF_GetSecurityHandlerRevision(source);
+    if (revision < 2) throw new PdfToolError(unsupported);
+    // The combined file is unrestricted. Every permission defined for this PDF's revision must allow access.
+    const requiredPermissions = revision === 2 ? 0x3c : 0xf3c;
+    if ((api.FPDF_GetDocUserPermissions(source) & requiredPermissions) !== requiredPermissions) {
+      throw new PdfToolError("Izin PDF ini membatasi pembuatan salinan untuk Merge. Gunakan salinan yang boleh digabungkan dari pemilik dokumen.");
+    }
+
+    const pageCount = api.FPDF_GetPageCount(source);
+    if (!pageCount) throw new PdfToolError("PDF ini tidak memiliki halaman.");
+    const hasSignatures = api.FPDF_GetSignatureCount(source) > 0;
+    const formType = api.FPDF_GetFormType(source);
+    if (formType > 1 || (formType === 1 && !hasSignatures)) throw new PdfToolError(interactiveFormError);
+
+    const limitations = [];
+    if (api.FPDFBookmark_GetFirstChild(source, 0)) limitations.push("markah dokumen");
+    if (api.FPDF_CountNamedDests(source)) limitations.push("tautan antarhalaman");
+    if (api.FPDFDoc_GetAttachmentCount(source)) limitations.push("lampiran tingkat dokumen");
+    if (api.FPDFCatalog_IsTagged(source)) limitations.push("struktur aksesibilitas");
+    if (api.FPDF_GetPageLabel(source, 0, 0, 0)) limitations.push("label halaman khusus");
+    if (api.FPDFDoc_GetJavaScriptActionCount(source)) limitations.push("skrip tingkat dokumen");
+    if (["Title", "Author", "Subject", "Keywords"].some(tag => api.FPDF_GetMetaText(source, tag, 0, 0) > 2)) {
+      limitations.push("metadata judul, penulis, subjek, atau kata kunci");
+    }
+
+    const copy = api.FPDF_CreateNewDocument();
+    if (!copy) throw new PdfToolError(copyFailed);
+    try {
+      if (!api.FPDF_ImportPagesByIndex(copy, source, 0, 0, 0) || api.FPDF_GetPageCount(copy) !== pageCount) {
+        throw new PdfToolError(copyFailed);
+      }
+      return { data: savePdfiumDocument(api, copy), pageCount, hasSignatures, limitations };
+    } finally { api.FPDF_CloseDocument(copy); }
+  });
+}
+
+async function openPageSource(file, { merge = false, wasmBinary } = {}) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  let pdf;
+  let imported;
+  try {
+    pdf = await PDFDocument.load(data, { updateMetadata: false });
+  } catch (error) {
+    if (!merge || !isEncryptedPdfError(error)) throw error;
+    imported = await importPermittedPages(data, wasmBinary);
+    pdf = await PDFDocument.load(imported.data, { updateMetadata: false });
+    if (pdf.getPageCount() !== imported.pageCount) throw new PdfToolError("Hasil salinan halaman PDF tidak lengkap.");
+  }
   if (!pdf.getPageCount()) throw new PdfToolError("PDF ini tidak memiliki halaman.");
-  return pdf;
+  const structure = inspectStructure(pdf);
+  if (imported) {
+    structure.hasSignatures ||= imported.hasSignatures;
+    structure.limitations = [...new Set([...imported.limitations, ...structure.limitations])];
+  }
+  return { pdf, ...structure };
 }
 
 function containsOnlySignatureFields(fields) {
@@ -91,9 +158,8 @@ function inspectStructure(pdf) {
   return { limitations, hasSignatures, signatureWidgets };
 }
 
-export async function inspectPdf(file) {
-  const pdf = await openPdf(file);
-  const { limitations, hasSignatures } = inspectStructure(pdf);
+export async function inspectPdf(file, options) {
+  const { pdf, limitations, hasSignatures } = await openPageSource(file, options);
   return { pageCount: pdf.getPageCount(), limitations, hasSignatures };
 }
 
@@ -127,9 +193,8 @@ function signatureAppearanceStamp(widget) {
   }));
 }
 
-async function editablePdf(file, allowUnsignedCopy) {
-  const pdf = await openPdf(file);
-  const { hasSignatures, signatureWidgets } = inspectStructure(pdf);
+async function editablePdf(file, allowUnsignedCopy, options) {
+  const { pdf, hasSignatures, signatureWidgets } = await openPageSource(file, options);
   if (hasSignatures && allowUnsignedCopy !== true) {
     throw new PdfToolError("Konfirmasi pembuatan salinan tanpa tanda tangan digital sebelum mengekspor PDF.");
   }
@@ -261,14 +326,14 @@ function fitMergedPage(page, frame) {
   else node.set(name("UserUnit"), PDFNumber.of(frame.unit));
 }
 
-export async function exportMerged({ files, filename, pageSize = "first", allowUnsignedCopy }, report = () => {}) {
+export async function exportMerged({ files, filename, pageSize = "first", allowUnsignedCopy }, report = () => {}, { wasmBinary } = {}) {
   if (files.length < 2) throw new PdfToolError("Pilih minimal dua PDF yang valid.");
   if (!["first", "presentation", "original"].includes(pageSize)) throw new PdfToolError("Pilihan ukuran halaman tidak valid.");
   const document = await PDFDocument.create();
   let frame = pageSize === "presentation" ? { width: 960, height: 540, unit: 1 } : null;
   for (const [index, file] of files.entries()) {
     report(index, files.length, `Menggabungkan dokumen ${index + 1} dari ${files.length}…`);
-    const source = await editablePdf(file, allowUnsignedCopy);
+    const source = await editablePdf(file, allowUnsignedCopy, { merge: true, wasmBinary });
     if (pageSize === "first" && index === 0) {
       const first = source.getPage(0);
       const { width, height } = visiblePage(first);
