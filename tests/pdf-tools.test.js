@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PDFDict, PDFDocument, PDFName, PDFString, decodePDFRawStream, degrees } from "pdf-lib";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { exportArranged, exportMerged, exportSplit, inspectPdf } from "../dist/pdf-edit.js";
+import { applyWatermark } from "../dist/watermark-export.js";
 import { moveItem, splitPlan } from "../src/pdf-plan.js";
 
 const sizes = [[320, 540, 0], [650, 430, 90], [400, 550, 270], [420, 600, 0], [330, 390, 180]];
+const watermarkPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGP8//8/AwwwwVl4OQCWbgMF7ZjH1AAAAABJRU5ErkJggg==", "base64");
+const watermarkSettings = { x: 0.2, y: 0.7, size: 35, angle: -30, opacity: 40, scope: "all" };
 
 async function makePdf(name, pages, decorate) {
   const pdf = await PDFDocument.create();
@@ -25,10 +28,45 @@ async function pageSizes(result) {
 }
 
 // Each encrypted fixture contains the same synthetic one-page document.
-async function mergeFixture(name) {
+async function encryptedFixture(name) {
   const bytes = await readFile(new URL(`./fixtures/merge/${name}`, import.meta.url));
   return new File([bytes], name, { type: "application/pdf" });
 }
+
+test("Watermark edits a PDF that opens without a password and keeps its security settings", async () => {
+  const file = await encryptedFixture("restricted-print.pdf");
+  const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
+  const output = await applyWatermark(file, watermarkPng, watermarkSettings, { wasmBinary });
+  await assert.rejects(PDFDocument.load(await output.arrayBuffer()), /is encrypted/);
+
+  const originalReader = getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true });
+  const resultReader = getDocument({ data: new Uint8Array(await output.arrayBuffer()), useSystemFonts: true });
+  try {
+    const [original, result] = await Promise.all([originalReader.promise, resultReader.promise]);
+    assert.equal(result.numPages, original.numPages);
+    assert.deepEqual(await result.getPermissions(), await original.getPermissions());
+    const page = await result.getPage(1);
+    assert.deepEqual(page.view, (await original.getPage(1)).view);
+    const { items } = await page.getTextContent();
+    assert.equal(items.map(item => item.str).join(""), "Merge test source");
+
+    const { fnArray, argsArray } = await page.getOperatorList();
+    assert.ok(fnArray.includes(OPS.paintImageXObject));
+    assert.ok(fnArray.some((op, index) => op === OPS.setGState
+      && argsArray[index][0].some(([key, value]) => key === "ca" && Math.abs(value - 0.4) < 0.000001)));
+  } finally { await Promise.all([originalReader.destroy(), resultReader.destroy()]); }
+});
+
+test("Watermark distinguishes a required password from restricted editing", async () => {
+  const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
+  for (const [name, message] of [
+    ["requires-password.pdf", /memerlukan sandi untuk dibuka/],
+    ["restricted-edit.pdf", /melarang perubahan isi/],
+  ]) {
+    const file = await encryptedFixture(name);
+    await assert.rejects(applyWatermark(file, watermarkPng, watermarkSettings, { wasmBinary }), message);
+  }
+});
 
 test("Arrange deletes, reorders and duplicates pages with independent rotations", async () => {
   const file = await makePdf("source.pdf", sizes);
@@ -75,7 +113,7 @@ test("Merge can keep the original sizes and accept the same document more than o
 });
 
 test("Merge accepts an encrypted source that opens without a password and grants full user permissions", async () => {
-  const source = await mergeFixture("permitted.pdf");
+  const source = await encryptedFixture("permitted.pdf");
   const plain = await makePdf("plain.pdf", [sizes[0]]);
   const wasmBinary = await readFile(new URL("../dist/vendor/pdfium/pdfium.wasm", import.meta.url));
 
@@ -101,7 +139,7 @@ test("Merge enforces password and permission restrictions during inspection and 
     ["requires-password.pdf", /memerlukan sandi/],
     ["restricted-print.pdf", /Izin PDF ini membatasi/],
   ]) {
-    const source = await mergeFixture(filename);
+    const source = await encryptedFixture(filename);
     await assert.rejects(inspectPdf(source, { merge: true, wasmBinary }), error);
     await assert.rejects(exportMerged({ files: [source, plain], filename: "" }, undefined, { wasmBinary }), error);
   }

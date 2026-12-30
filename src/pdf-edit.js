@@ -4,12 +4,12 @@ import {
 } from "./vendor/pdf-lib.esm.min.js";
 import { normalizeRotation, pdfFilename, pdfStem, splitPlan, visiblePage } from "./pdf-plan.js";
 
-class PdfToolError extends Error {}
+export class PdfToolError extends Error {}
 
 const name = value => PDFName.of(value);
 const interactiveFormError = "PDF dengan formulir interaktif belum didukung untuk pengaturan halaman.";
 // The bundled pdf-lib error is a plain Error in the browser build.
-const isEncryptedPdfError = error => error?.message?.startsWith("Input document to `PDFDocument.load` is encrypted");
+export const isEncryptedPdfError = error => error?.message?.startsWith("Input document to `PDFDocument.load` is encrypted");
 
 export function pdfError(error, fallback = "PDF tidak bisa diproses. Periksa kembali file aslinya.") {
   if (error instanceof PdfToolError) return error.message;

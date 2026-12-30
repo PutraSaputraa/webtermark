@@ -1,10 +1,11 @@
-import { init } from "./vendor/pdfium/index.js";
-
 let engine;
 
 function pdfium(wasmBinary) {
-  engine ??= init(wasmBinary ? { wasmBinary } : { locateFile: file => new URL(`./vendor/pdfium/${file}`, import.meta.url).href })
-    .then(api => { api.PDFiumExt_Init(); return api; });
+  engine ??= import("./vendor/pdfium/index.js").then(async ({ init }) => {
+    const api = await init(wasmBinary ? { wasmBinary } : { locateFile: file => new URL(`./vendor/pdfium/${file}`, import.meta.url).href });
+    api.PDFiumExt_Init();
+    return api;
+  });
   return engine;
 }
 
